@@ -15,6 +15,8 @@ This benchmark compares NOVARA, three one-component-at-a-time NOVARA ablations, 
 - **Abrupt shift:** five arms begin at 0.15, 0.25, 0.40, 0.60, and 0.80, then reverse their ranking halfway through the horizon.
 - **Rotating best arm:** five arms rotate through the same reward levels every quarter of the horizon, requiring adaptation to repeated changes.
 - **Twenty-arm stationary:** twenty arms span probabilities from 0.15 to 0.80, testing a larger action set.
+- **Continuous Beta rewards:** five arms have means 0.20, 0.35, 0.50, 0.65, and 0.80. Rewards are sampled from bounded Beta distributions rather than Bernoulli distributions.
+- **Beta-mixture rewards:** the same five arm means use a mixture of concentrated and broad Beta distributions. Both mixture components preserve each arm's mean while changing reward variance.
 
 ## Controls and metrics
 
@@ -38,7 +40,7 @@ The runner writes `raw_results.csv`, `summary.csv`, and `paired_comparisons.csv`
 
 ## Interpretation and limitations
 
-Lower cumulative pseudo-regret is better; higher cumulative reward is better. The four held-out scenarios test a broader but still synthetic set of conditions. They do not establish generalization to real-world tasks. The 20-arm case is stationary; the rotating-best case is non-stationary.
+Lower cumulative pseudo-regret is better; higher cumulative reward is better. The six held-out scenarios test a broader but still synthetic set of conditions, including continuous and variance-mixture reward distributions. They do not establish generalization to real-world tasks. The 20-arm case is stationary; the rotating-best case is non-stationary.
 
 This remains a small simulator suite with Bernoulli rewards, one epsilon value, standard UCB1, fixed NOVARA defaults, and normal-approximation intervals. It does not test correlated arms, contextual features, delayed or missing feedback, adversarial rewards, real-world datasets, cost-sensitive decisions, or formal regret guarantees. Multiple pairwise comparisons are exploratory and are not corrected for multiplicity. Ablations do not prove causal component effects.
 
