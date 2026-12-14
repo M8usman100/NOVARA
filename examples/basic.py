@@ -1,3 +1,8 @@
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from novara import AdaptiveDecisionEngine, Candidate
 
 engine = AdaptiveDecisionEngine()
@@ -17,6 +22,9 @@ for step in range(10):
     }[decision.action]
     engine.observe(
         "demo", decision.action, observed_reward,
-        predicted_reward=decision.predicted_reward,
+        predicted_reward=next(
+            item.predicted_reward for item in actions
+            if item.action == decision.action
+        ),
     )
     print(step, decision.action, round(decision.score, 4), observed_reward)
