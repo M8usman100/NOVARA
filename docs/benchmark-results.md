@@ -135,3 +135,56 @@ Paired difference is full NOVARA regret minus ablation regret; negative values f
 ### Limitations
 
 These are synthetic Bernoulli bandit experiments, not real-world application tests. The six scenarios are still a narrow benchmark suite. Confidence intervals quantify seed-to-seed variability and do not correct for multiple comparisons. Ablations are controlled component-removal comparisons, not causal estimates. No policy receives hidden arm probabilities; the simulator uses them only to generate rewards and calculate pseudo-regret. Do not claim universal superiority, causal validity, or real-world generalization from these results.
+
+
+## Run 4 — eight-scenario reward-distribution benchmark
+
+- **Status:** Successful; uploaded CSV artifact inspected.
+- **Commit:** `0255c02532d32cd3b1c011269a9df146450481fb`
+- **Workflow:** [49386654840](https://github.com/M8usman100/novara-causal-search/actions/runs/49386654840)
+- **Artifact:** `novara-benchmark-results`, SHA-256 `839e0316b292091e5e39348c43ba14ed3232edbdeb98e9a49985b809228baeae`
+- **Runtime:** GitHub Actions, Python 3.13
+- **Configuration:** 100 seeds × 2,000 rounds × 8 policies × 8 scenarios = **12,800,000 decisions**.
+- **Tests:** separate CI run passed on Python 3.10, 3.11, 3.12, and 3.13.
+
+### Mean cumulative pseudo-regret
+
+Lower is better. NOVARA is compared with the strongest baseline in each scenario; the best policy across all eight is shown in the last column.
+
+| Scenario | NOVARA | Strongest baseline | Best policy |
+|---|---:|---:|---|
+| Stationary | 29.70 | Epsilon-Greedy 76.53 | NOVARA |
+| Drifting | 71.74 | Greedy 113.48 | NOVARA |
+| Close gap | 50.15 | Epsilon-Greedy 42.64 | Epsilon-Greedy |
+| Abrupt shift | 79.35 | UCB1 118.32 | NOVARA |
+| Rotating best | 165.67 | UCB1 140.87 | No-peer-lift NOVARA 137.45 |
+| 20 arms | 142.23 | Greedy 98.19 | Greedy |
+| Continuous Beta | 30.14 | Greedy 22.73 | Greedy |
+| Beta mixture | 30.36 | Greedy 16.51 | Greedy |
+
+### NOVARA mean regret and 95% confidence intervals
+
+| Scenario | Mean | 95% CI |
+|---|---:|---:|
+| Stationary | 29.70 | [27.74, 31.65] |
+| Drifting | 71.74 | [70.28, 73.20] |
+| Close gap | 50.15 | [47.79, 52.50] |
+| Abrupt shift | 79.35 | [69.62, 89.08] |
+| Rotating best | 165.67 | [153.60, 177.74] |
+| 20 arms | 142.23 | [137.96, 146.51] |
+| Continuous Beta | 30.14 | [29.62, 30.66] |
+| Beta mixture | 30.36 | [29.91, 30.81] |
+
+### Component observations
+
+- Removing exploration increased regret in every scenario; the paired 95% intervals were below zero throughout.
+- Peer lift improved results in six scenarios, had no measurable effect in abrupt shift, and harmed performance in rotating-best.
+- Removing novelty improved the close-gap, continuous Beta, and Beta-mixture scenarios; the effect was mixed elsewhere.
+- Greedy outperformed full NOVARA in the 20-arm and both continuous-reward scenarios. Epsilon-Greedy led the close-gap case.
+- These results argue against treating the current NOVARA weights as universally optimal.
+
+### Limitations and interpretation
+
+The first six environments and two Beta-family environments are still synthetic. Continuous bounded rewards are not equivalent to logged production data. Intervals are normal approximations across seeds and do not correct for multiple comparisons. This benchmark is a reproducible simulator result, not real-world validation and not evidence of causal validity.
+
+The prior Run 3 section remains a valid historical record for its earlier eight-scenario code state; Run 4 supersedes it for the current expanded reward-distribution benchmark.
