@@ -58,7 +58,7 @@ class ContextualOpenBanditTests(unittest.TestCase):
         result = acc.result("random")
         self.assertEqual(result["ips"], 2.0)
         self.assertEqual(result["snips"], 1.0)
-        self.assertEqual(result["dr"], 1.9)
+        self.assertAlmostEqual(result["dr"], 1.9)
         self.assertEqual(result["effective_sample_size"], 1.0)
 
     def test_full_pipeline_streams_zip_and_writes_reports(self):
