@@ -58,3 +58,80 @@ These are controlled component-removal comparisons in one simulator, not general
 The simulator uses hidden expected rewards only to generate Bernoulli outcomes and calculate per-round pseudo-regret. Policies receive only their selected action's observed reward. Pseudo-regret is the best arm's expected reward minus the selected arm's expected reward; it is not the realized reward difference.
 
 Do not generalize these results to arbitrary tasks or describe peer-relative lift as causal.
+
+## Run 3 — corrected peer-lift, expanded held-out evaluation
+
+- **Status:** Successful GitHub Actions run; artifact inspected.
+- **Benchmark commit:** `93e826823322d4916c098fc9341f7d134f1bef9d`
+- **Workflow run:** [49385332293](https://github.com/M8usman100/novara-causal-search/actions/runs/49385332293)
+- **Artifact:** `novara-benchmark-results` (raw results, summary, paired comparisons)
+- **Runtime:** GitHub Actions, Ubuntu, Python 3.13
+- **Command:** `python -m benchmarks.runner --seeds 100 --horizon 2000`
+- **Trials:** 100 matched seeds per policy in each of 6 scenarios
+- **Policies:** 8 (four baselines, full NOVARA, and three ablations)
+- **Decisions:** 9,600,000 total (6 × 100 × 8 × 2,000)
+
+This run uses the corrected leave-one-out peer-lift calculation and the O(n) aggregation implementation. It supersedes the previous benchmark runs for evaluating the current scoring implementation.
+
+### Mean cumulative pseudo-regret
+
+Lower is better. Bold marks the lowest regret within each scenario.
+
+| Scenario | NOVARA | No exploration | No peer lift | No novelty | Greedy | Epsilon-Greedy | UCB1 | Random |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Stationary | 29.70 | 235.47 | 47.01 | **28.32** | 131.59 | 76.53 | 110.05 | 598.93 |
+| Drifting | **71.74** | 158.41 | 82.45 | 72.11 | 113.48 | 123.94 | 116.35 | 648.52 |
+| Held-out close gap | 50.15 | 66.36 | 54.06 | 47.02 | 49.17 | **42.64** | 63.95 | 79.86 |
+| Held-out abrupt shift | **79.35** | 695.65 | 80.30 | 95.32 | 666.01 | 619.92 | 118.32 | 719.43 |
+| Held-out rotating best | 165.67 | 597.49 | **137.45** | 181.25 | 506.92 | 466.70 | 140.87 | 599.71 |
+| Held-out 20 arms | 142.23 | 402.19 | 194.62 | 134.57 | **98.19** | 125.72 | 320.89 | 649.35 |
+
+### Full NOVARA uncertainty intervals
+
+Normal-approximation 95% confidence intervals across 100 seeds:
+
+| Scenario | Mean cumulative regret | 95% CI |
+|---|---:|---:|
+| Stationary | 29.70 | [27.74, 31.65] |
+| Drifting | 71.74 | [70.28, 73.20] |
+| Held-out close gap | 50.15 | [47.79, 52.50] |
+| Held-out abrupt shift | 79.35 | [69.62, 89.08] |
+| Held-out rotating best | 165.67 | [153.60, 177.74] |
+| Held-out 20 arms | 142.23 | [137.96, 146.51] |
+
+### Paired ablation findings
+
+Paired difference is full NOVARA regret minus ablation regret; negative values favor full NOVARA. Intervals are normal-approximation 95% confidence intervals over matched seeds.
+
+| Scenario | Ablation | Mean difference | 95% CI |
+|---|---|---:|---:|
+| Stationary | No exploration | -205.77 | [-247.55, -164.00] |
+| Stationary | No peer lift | -17.32 | [-20.13, -14.50] |
+| Stationary | No novelty | +1.37 | [-1.97, +4.71] |
+| Drifting | No exploration | -86.67 | [-116.50, -56.84] |
+| Drifting | No peer lift | -10.71 | [-12.55, -8.88] |
+| Drifting | No novelty | -0.36 | [-1.61, +0.89] |
+| Close gap | No exploration | -16.21 | [-26.79, -5.63] |
+| Close gap | No peer lift | -3.92 | [-6.64, -1.19] |
+| Close gap | No novelty | +3.13 | [+0.39, +5.87] |
+| Abrupt shift | No exploration | -616.30 | [-630.60, -601.99] |
+| Abrupt shift | No peer lift | -0.95 | [-12.36, +10.46] |
+| Abrupt shift | No novelty | -15.97 | [-32.73, +0.79] |
+| Rotating best | No exploration | -431.82 | [-459.79, -403.85] |
+| Rotating best | No peer lift | +28.22 | [+15.26, +41.18] |
+| Rotating best | No novelty | -15.57 | [-32.33, +1.18] |
+| 20 arms | No exploration | -259.95 | [-280.92, -238.99] |
+| 20 arms | No peer lift | -52.38 | [-57.54, -47.22] |
+| 20 arms | No novelty | +7.66 | [+3.27, +12.06] |
+
+### Interpretation
+
+- **Exploration:** Removing exploration substantially increased regret in all six scenarios. Every paired interval is below zero. This is the most consistent component-level result in this suite.
+- **Peer lift:** It helped in stationary, drifting, close-gap, and 20-arm settings; the paired intervals are below zero there. It had no measurable effect in abrupt shift, while removing it improved results in rotating-best. Peer lift is therefore environment-dependent, not a universally beneficial term.
+- **Novelty:** The effect is inconsistent and usually small. Removing it improved the close-gap and 20-arm results; other intervals include zero. Its default contribution needs further study.
+- **Held-out generalization:** Full NOVARA did not win every held-out scenario. Epsilon-Greedy led close-gap, Greedy led 20-arm, and the no-peer-lift ablation led rotating-best. NOVARA led abrupt-shift.
+- **Scaling:** The 20-arm result exposes a weakness: full NOVARA is behind Greedy and Epsilon-Greedy. Candidate-count scaling and exploration calibration deserve targeted work.
+
+### Limitations
+
+These are synthetic Bernoulli bandit experiments, not real-world application tests. The six scenarios are still a narrow benchmark suite. Confidence intervals quantify seed-to-seed variability and do not correct for multiple comparisons. Ablations are controlled component-removal comparisons, not causal estimates. No policy receives hidden arm probabilities; the simulator uses them only to generate rewards and calculate pseudo-regret. Do not claim universal superiority, causal validity, or real-world generalization from these results.
