@@ -219,7 +219,7 @@ def summarize(rows: list[dict[str, float | int | str]]) -> list[dict[str, float 
             "policy": policy,
             "trials": n,
             "mean_cumulative_regret": regret_mean,
-            "regret_ci95_low": max(0.0, regret_mean - 1.96 * regret_se),
+            "regret_ci95_low": regret_mean - 1.96 * regret_se,
             "regret_ci95_high": regret_mean + 1.96 * regret_se,
             "mean_cumulative_reward": reward_mean,
             "reward_ci95_low": reward_mean - 1.96 * reward_se,
