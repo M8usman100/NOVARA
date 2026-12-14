@@ -20,6 +20,7 @@ This benchmark compares NOVARA, three one-component-at-a-time NOVARA ablations, 
 
 - **Feedback:** each policy sees only the reward from the arm it selected. True reward probabilities are held by the simulator and are not passed to policy objects.
 - **Prior:** NOVARA and its ablations receive the same constant prediction (0.5) for every arm. They do not receive hidden arm means.
+- **Peer lift:** each observed feasible action is compared against the mean reward of the other observed feasible actions; the action itself is excluded from its peer baseline.
 - **Ablations:** `novara_no_exploration` sets exploration to zero; `novara_no_peer_lift` sets peer weight to zero; `novara_no_novelty` sets novelty weight to zero. All remaining defaults are unchanged.
 - **Hyperparameters:** all policy settings remain fixed across development and held-out scenarios. No tuning is performed on held-out results.
 - **Seeds:** each policy is evaluated with matching integer seeds. Separate deterministic random streams are used for policy choices and reward draws.
