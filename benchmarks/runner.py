@@ -24,15 +24,18 @@ class Scenario:
     arms: int
     horizon: int
 
-    def probabilities(self, step: int) -> list[float]:
+    def expected_rewards(self, step: int) -> list[float]:
         raise NotImplementedError
+
+    def sample_reward(self, arm: int, step: int, rng: random.Random) -> float:
+        return float(rng.random() < self.expected_rewards(step)[arm])
 
 
 @dataclass(frozen=True)
 class StationaryScenario(Scenario):
     means: tuple[float, ...]
 
-    def probabilities(self, step: int) -> list[float]:
+    def expected_rewards(self, step: int) -> list[float]:
         return list(self.means)
 
 
@@ -42,7 +45,7 @@ class DriftingScenario(Scenario):
     amplitude: float = 0.18
     period: int = 250
 
-    def probabilities(self, step: int) -> list[float]:
+    def expected_rewards(self, step: int) -> list[float]:
         phase = 2.0 * math.pi * step / self.period
         values = [
             mean + self.amplitude * math.sin(phase + index * 1.7)
@@ -57,7 +60,7 @@ class AbruptShiftScenario(Scenario):
     after: tuple[float, ...]
     switch_fraction: float = 0.5
 
-    def probabilities(self, step: int) -> list[float]:
+    def expected_rewards(self, step: int) -> list[float]:
         switch_at = max(1, int(self.horizon * self.switch_fraction))
         return list(self.before if step < switch_at else self.after)
 
@@ -67,13 +70,46 @@ class RotatingBestScenario(Scenario):
     base_means: tuple[float, ...]
     segment_fraction: float = 0.25
 
-    def probabilities(self, step: int) -> list[float]:
+    def expected_rewards(self, step: int) -> list[float]:
         segment = max(1, int(self.horizon * self.segment_fraction))
         shift = (step // segment) % self.arms
         return [
             self.base_means[(index - shift) % self.arms]
             for index in range(self.arms)
         ]
+
+
+@dataclass(frozen=True)
+class BetaScenario(Scenario):
+    means: tuple[float, ...]
+    concentration: float = 12.0
+
+    def expected_rewards(self, step: int) -> list[float]:
+        return list(self.means)
+
+    def sample_reward(self, arm: int, step: int, rng: random.Random) -> float:
+        mean = self.means[arm]
+        return rng.betavariate(mean * self.concentration, (1.0 - mean) * self.concentration)
+
+
+@dataclass(frozen=True)
+class MixtureBetaScenario(Scenario):
+    means: tuple[float, ...]
+    core_concentration: float = 24.0
+    broad_concentration: float = 2.0
+    broad_probability: float = 0.05
+
+    def expected_rewards(self, step: int) -> list[float]:
+        return list(self.means)
+
+    def sample_reward(self, arm: int, step: int, rng: random.Random) -> float:
+        concentration = (
+            self.broad_concentration
+            if rng.random() < self.broad_probability
+            else self.core_concentration
+        )
+        mean = self.means[arm]
+        return rng.betavariate(mean * concentration, (1.0 - mean) * concentration)
 
 
 class Policy:
@@ -213,6 +249,8 @@ def make_scenarios(horizon: int) -> tuple[Scenario, ...]:
             base_means=base,
         ),
         StationaryScenario("heldout_20_arms", len(many_arms), horizon, many_arms),
+        BetaScenario("heldout_beta_continuous", len(base), horizon, base),
+        MixtureBetaScenario("heldout_beta_mixture", len(base), horizon, base),
     )
 
 
@@ -229,12 +267,12 @@ def run_trial(
     cumulative_regret = 0.0
 
     for step in range(scenario.horizon):
-        probabilities = scenario.probabilities(step)
+        expected_rewards = scenario.expected_rewards(step)
         arm = policy.select()
-        reward = float(reward_rng.random() < probabilities[arm])
+        reward = scenario.sample_reward(arm, step, reward_rng)
         policy.update(arm, reward)
         cumulative_reward += reward
-        cumulative_regret += max(probabilities) - probabilities[arm]
+        cumulative_regret += max(expected_rewards) - expected_rewards[arm]
 
     return {
         "scenario": scenario.name,
