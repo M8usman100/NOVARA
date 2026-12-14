@@ -40,14 +40,19 @@ State is process-local and in-memory. The engine is not thread-safe; callers mus
 Completed in the current benchmark suite:
 
 - Compared against Random, Greedy, Epsilon-Greedy, and UCB1 on eight synthetic scenarios with 100 matched seeds and a 2,000-round horizon.
-- Added six held-out configurations: close reward gaps, abrupt ranking reversal, rotating best arm, and a 20-arm action set.
+- Added six held-out configurations: close reward gaps, abrupt ranking reversal, rotating best arm, a 20-arm action set, continuous Beta rewards, and a Beta-mixture reward distribution.
 - Published raw per-seed results, aggregate confidence intervals, and paired ablation comparisons.
 - Corrected peer lift to use a leave-one-action-out baseline and reduced its calculation to O(k) per decision.
 
+Additional validation completed:
+
+- Added a reproducible rejection-sampling replay pipeline for the public ZOZOTOWN Open Bandit Dataset. The 10,000-event pilot validates ingestion and replay, but is too small to rank policies and does not yet use user/item features.
+
 Next validation priorities:
 
-- Test continuous, heavy-tailed, and correlated reward distributions instead of Bernoulli rewards alone.
-- Add contextual and delayed-feedback environments, then test whether the policy handles non-stationarity without stale-history bias.
+- Obtain a larger uniformly logged sample with enough accepted clicks for meaningful offline evaluation.
+- Add contextual reward modeling and a separate held-out off-policy evaluation using user and item features; use propensity-aware estimators where the logging policy is non-uniform.
+- Test heavy-tailed and correlated reward distributions, plus delayed feedback and non-stationary forgetting.
 - Measure decision latency and memory growth as both candidate count and observed context-action count increase.
 - Evaluate cost-sensitive decisions and compare against cost-aware baselines.
 - Investigate why peer lift hurts in the rotating-best environment and why Greedy leads in the 20-arm environment. Do not tune against the existing held-out set; reserve new seeds and scenarios for future confirmation.
