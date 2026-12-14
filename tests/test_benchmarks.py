@@ -1,3 +1,4 @@
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,8 @@ from benchmarks.runner import (
     DriftingScenario,
     AbruptShiftScenario,
     RotatingBestScenario,
+    BetaScenario,
+    MixtureBetaScenario,
     make_scenarios,
     NovaraPolicy,
     paired_comparisons,
@@ -24,20 +27,33 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIsInstance(scenarios[1], DriftingScenario)
         self.assertIsInstance(scenarios[3], AbruptShiftScenario)
         self.assertIsInstance(scenarios[4], RotatingBestScenario)
-        self.assertEqual(len(scenarios), 6)
+        self.assertIsInstance(scenarios[6], BetaScenario)
+        self.assertIsInstance(scenarios[7], MixtureBetaScenario)
+        self.assertEqual(len(scenarios), 8)
         for scenario in scenarios:
-            values = scenario.probabilities(17)
+            values = scenario.expected_rewards(17)
             self.assertEqual(len(values), scenario.arms)
             self.assertTrue(all(0.0 <= value <= 1.0 for value in values))
 
     def test_heldout_scenarios_have_expected_dynamics(self):
         scenarios = {scenario.name: scenario for scenario in make_scenarios(100)}
         abrupt = scenarios["heldout_abrupt_shift"]
-        self.assertEqual(abrupt.probabilities(0), [0.15, 0.25, 0.40, 0.60, 0.80])
-        self.assertEqual(abrupt.probabilities(50), [0.80, 0.60, 0.40, 0.25, 0.15])
-        self.assertEqual(len(scenarios["heldout_20_arms"].probabilities(0)), 20)
+        self.assertEqual(abrupt.expected_rewards(0), [0.15, 0.25, 0.40, 0.60, 0.80])
+        self.assertEqual(abrupt.expected_rewards(50), [0.80, 0.60, 0.40, 0.25, 0.15])
+        self.assertEqual(len(scenarios["heldout_20_arms"].expected_rewards(0)), 20)
         rotating = scenarios["heldout_rotating_best"]
-        self.assertNotEqual(rotating.probabilities(0), rotating.probabilities(25))
+        self.assertNotEqual(rotating.expected_rewards(0), rotating.expected_rewards(25))
+
+    def test_beta_reward_scenarios_are_bounded_and_reproducible(self):
+        scenarios = make_scenarios(100)
+        for scenario in scenarios[-2:]:
+            with self.subTest(scenario=scenario.name):
+                first = random.Random(17)
+                second = random.Random(17)
+                samples_a = [scenario.sample_reward(2, 0, first) for _ in range(100)]
+                samples_b = [scenario.sample_reward(2, 0, second) for _ in range(100)]
+                self.assertEqual(samples_a, samples_b)
+                self.assertTrue(all(0.0 <= value <= 1.0 for value in samples_a))
 
     def test_all_policies_run_and_return_valid_metrics(self):
         scenario = make_scenarios(50)[-1]
@@ -88,8 +104,8 @@ class BenchmarkTests(unittest.TestCase):
     def test_full_run_writes_raw_and_summary_csv(self):
         with tempfile.TemporaryDirectory() as directory:
             raw, summary = run_benchmarks(2, 20, Path(directory))
-            self.assertEqual(len(raw), 6 * 2 * len(POLICY_FACTORIES))
-            self.assertEqual(len(summary), 6 * len(POLICY_FACTORIES))
+            self.assertEqual(len(raw), 8 * 2 * len(POLICY_FACTORIES))
+            self.assertEqual(len(summary), 8 * len(POLICY_FACTORIES))
             self.assertTrue((Path(directory) / "raw_results.csv").is_file())
             self.assertTrue((Path(directory) / "summary.csv").is_file())
             self.assertTrue((Path(directory) / "paired_comparisons.csv").is_file())
