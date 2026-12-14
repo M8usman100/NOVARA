@@ -39,8 +39,8 @@ State is process-local and in-memory. The engine is not thread-safe; callers mus
 
 Completed in the current benchmark suite:
 
-- Compared against Random, Greedy, Epsilon-Greedy, and UCB1 on six synthetic scenarios with 100 matched seeds and a 2,000-round horizon.
-- Added four held-out configurations: close reward gaps, abrupt ranking reversal, rotating best arm, and a 20-arm action set.
+- Compared against Random, Greedy, Epsilon-Greedy, and UCB1 on eight synthetic scenarios with 100 matched seeds and a 2,000-round horizon.
+- Added six held-out configurations: close reward gaps, abrupt ranking reversal, rotating best arm, and a 20-arm action set.
 - Published raw per-seed results, aggregate confidence intervals, and paired ablation comparisons.
 - Corrected peer lift to use a leave-one-action-out baseline and reduced its calculation to O(k) per decision.
 
