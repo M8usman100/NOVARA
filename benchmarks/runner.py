@@ -228,6 +228,49 @@ def summarize(rows: list[dict[str, float | int | str]]) -> list[dict[str, float 
     return summaries
 
 
+def paired_comparisons(
+    rows: list[dict[str, float | int | str]],
+    reference_policy: str = "novara",
+) -> list[dict[str, float | int | str]]:
+    """Compare per-seed regret; negative differences favor reference_policy."""
+    grouped = {
+        (str(row["scenario"]), str(row["policy"]), int(row["seed"])):
+            float(row["cumulative_regret"])
+        for row in rows
+    }
+    scenarios = sorted({key[0] for key in grouped})
+    policies = sorted({key[1] for key in grouped})
+    results = []
+    for scenario in scenarios:
+        for policy in policies:
+            if policy == reference_policy:
+                continue
+            seeds = sorted(
+                seed for name, candidate_policy, seed in grouped
+                if name == scenario and candidate_policy == reference_policy
+                and (scenario, policy, seed) in grouped
+            )
+            if len(seeds) < 2:
+                continue
+            differences = [
+                grouped[(scenario, reference_policy, seed)]
+                - grouped[(scenario, policy, seed)]
+                for seed in seeds
+            ]
+            mean = statistics.fmean(differences)
+            se = statistics.stdev(differences) / math.sqrt(len(differences))
+            results.append({
+                "scenario": scenario,
+                "reference_policy": reference_policy,
+                "comparison_policy": policy,
+                "paired_trials": len(differences),
+                "mean_regret_difference": mean,
+                "ci95_low": mean - 1.96 * se,
+                "ci95_high": mean + 1.96 * se,
+            })
+    return results
+
+
 def write_csv(path: Path, rows: list[dict[str, object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
@@ -251,8 +294,10 @@ def run_benchmarks(seeds: int, horizon: int, output_dir: Path) -> tuple[list[dic
                 raw.append(run_trial(scenario, policy_name, seed))
 
     summary = summarize(raw)
+    paired = paired_comparisons(raw)
     write_csv(output_dir / "raw_results.csv", raw)
     write_csv(output_dir / "summary.csv", summary)
+    write_csv(output_dir / "paired_comparisons.csv", paired)
     return raw, summary
 
 
