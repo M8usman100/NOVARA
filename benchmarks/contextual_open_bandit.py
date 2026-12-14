@@ -113,16 +113,55 @@ class ContextualRewardModel:
         self.weights.update(updates)
         return prediction
 
+    def prepare_items(
+        self,
+        item_context: list[dict[str, str]],
+    ) -> list[tuple[float, str, str]]:
+        """Precompute item-only terms once after model training."""
+        prepared = []
+        for action, item in enumerate(item_context):
+            score = self.weights.get(("item", str(action)), 0.0)
+            numeric = float(item[ITEM_NUMERIC])
+            score += self.weights.get(("item_numeric",), 0.0) * numeric
+            categories = [item[field] for field in ITEM_CATEGORICAL]
+            for index, value in enumerate(categories, start=1):
+                score += self.weights.get(
+                    ("item_category", str(index), value), 0.0
+                )
+            prepared.append((score, categories[0], categories[1]))
+        return prepared
+
     def score_all(
         self,
         row: dict[str, str],
         position: int,
         item_context: list[dict[str, str]],
+        prepared_items: list[tuple[float, str, str]] | None = None,
     ) -> list[float]:
-        return [
-            self.predict(row, action, position, item)
-            for action, item in enumerate(item_context)
-        ]
+        if prepared_items is None:
+            prepared_items = self.prepare_items(item_context)
+        user = [row[field] for field in USER_FIELDS]
+        weights = self.weights
+        base = weights.get(("bias",), 0.0)
+        base += weights.get(("position", str(position)), 0.0)
+        for index, value in enumerate(user):
+            base += weights.get(("user", str(index), value), 0.0)
+        affinity_weight = weights.get(("affinity",), 0.0)
+        results = []
+        for action, (item_score, category_1, category_2) in enumerate(prepared_items):
+            affinity = float(row[f"{AFFINITY_PREFIX}{action}"])
+            if not math.isfinite(affinity) or affinity < 0:
+                raise ValueError("Affinity features must be finite and non-negative.")
+            score = base + item_score
+            score += weights.get(
+                ("user_item_cross", user[0], category_1), 0.0
+            )
+            score += weights.get(
+                ("user_item_cross", user[1], category_2), 0.0
+            )
+            score += affinity_weight * math.log1p(affinity)
+            results.append(sigmoid(score))
+        return results
 
 
 @dataclass
@@ -334,10 +373,11 @@ def evaluate_stream(
         name: OPEAccumulator(name)
         for name in ("random", "contextual_greedy", "contextual_epsilon_greedy", "contextual_novara")
     }
+    prepared_items = model.prepare_items(item_context)
     rows = 0
     for row in event_stream(archive, behavior, skip=skip, limit=limit, n_actions=n_actions):
         action, position, reward, logging_probability = validate_event(row, n_actions)
-        q_values = model.score_all(row, position, item_context)
+        q_values = model.score_all(row, position, item_context, prepared_items)
         greedy_action = max(range(n_actions), key=q_values.__getitem__)
         novara_action = engine.choose(
             position,
