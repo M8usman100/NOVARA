@@ -79,9 +79,13 @@ python -m benchmarks.runner --seeds 100 --horizon 2000
 
 The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two development scenarios and six held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, a 20-arm action set, continuous Beta rewards, and a Beta-mixture reward distribution. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
 
-Earlier baseline and ablation tables are retained as historical records. They predate the corrected leave-one-out peer-lift calculation and must not be treated as measurements of the current implementation. The corrected six-scenario benchmark has now completed; see the current run and its inspected CSV results in the benchmark results document.
+Earlier baseline and ablation tables are retained as historical records. They predate the corrected leave-one-out peer-lift calculation and must not be treated as measurements of the current implementation. The corrected eight-scenario benchmark has completed; see the current run and inspected CSV results in the benchmark results document.
 
 See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and limitations, and [measured results and ablations](docs/benchmark-results.md) for tables and reproduction details.
+
+## Real-world replay pilot
+
+A first offline replay pilot uses the public ZOZOTOWN Open Bandit Dataset. It validates the logged-data pipeline but is too small to rank policies reliably. The current run is position-stratified and context-free; it does not yet use user or item features. See [Open Bandit evaluation](docs/open-bandit.md) for methodology, results, and limitations.
 
 ## Research roadmap
 
