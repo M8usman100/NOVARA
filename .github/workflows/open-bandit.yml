@@ -1,0 +1,41 @@
+name: Open Bandit replay
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/open_bandit.py"
+      - "tests/test_open_bandit.py"
+      - ".github/workflows/open-bandit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Download public random-logging sample
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/st-tech/zr-obp/master/obd/random/all/all.csv \
+            --output /tmp/open-bandit-random-all.csv
+      - name: Run replay evaluation
+        run: |
+          python -m benchmarks.open_bandit \
+            --csv /tmp/open-bandit-random-all.csv \
+            --n-actions 80 \
+            --output open-bandit-replay.csv
+      - name: Upload replay results
+        uses: actions/upload-artifact@v4
+        with:
+          name: novara-open-bandit-replay
+          path: open-bandit-replay.csv
+          if-no-files-found: error
+          retention-days: 90
