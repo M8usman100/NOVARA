@@ -151,23 +151,22 @@ class AdaptiveDecisionEngine:
             raise ValueError("No candidate fits the supplied budget.")
 
         total = self._context_trials.get(context, 0)
-        peer_stats = [
-            stats for item in feasible
-            if (stats := self._stats.get((context, item.action), _Stats())).count
-        ]
-        peer_mean = (
-            sum(stats.mean for stats in peer_stats) / len(peer_stats)
-            if peer_stats else None
-        )
-
         ranked: list[Decision] = []
         for item in feasible:
             stats = self._stats.get((context, item.action), _Stats())
             calibrated = float(item.predicted_reward) + stats.prediction_bias
             explore = self.exploration * sqrt(log(1 + total) / (1 + stats.count))
+            peer_stats = [
+                peer for other in feasible if other.action != item.action
+                if (peer := self._stats.get((context, other.action), _Stats())).count
+            ]
+            peer_mean = (
+                sum(peer.mean for peer in peer_stats) / len(peer_stats)
+                if peer_stats else None
+            )
             peer_lift = (
                 stats.mean - peer_mean
-                if stats.count and peer_mean is not None and len(peer_stats) > 1
+                if stats.count and peer_mean is not None
                 else 0.0
             )
             novelty = 1.0 / sqrt(1 + stats.count)
