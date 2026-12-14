@@ -51,6 +51,31 @@ class DriftingScenario(Scenario):
         return [min(0.95, max(0.05, value)) for value in values]
 
 
+@dataclass(frozen=True)
+class AbruptShiftScenario(Scenario):
+    before: tuple[float, ...]
+    after: tuple[float, ...]
+    switch_fraction: float = 0.5
+
+    def probabilities(self, step: int) -> list[float]:
+        switch_at = max(1, int(self.horizon * self.switch_fraction))
+        return list(self.before if step < switch_at else self.after)
+
+
+@dataclass(frozen=True)
+class RotatingBestScenario(Scenario):
+    base_means: tuple[float, ...]
+    segment_fraction: float = 0.25
+
+    def probabilities(self, step: int) -> list[float]:
+        segment = max(1, int(self.horizon * self.segment_fraction))
+        shift = (step // segment) % self.arms
+        return [
+            self.base_means[(index - shift) % self.arms]
+            for index in range(self.arms)
+        ]
+
+
 class Policy:
     name = "policy"
 
@@ -172,9 +197,22 @@ POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...]
 
 def make_scenarios(horizon: int) -> tuple[Scenario, ...]:
     base = (0.20, 0.35, 0.50, 0.65, 0.80)
+    close_gap = (0.46, 0.48, 0.50, 0.52, 0.54)
+    many_arms = tuple(0.15 + index * (0.65 / 19) for index in range(20))
     return (
         StationaryScenario("stationary", len(base), horizon, base),
         DriftingScenario("drifting", len(base), horizon, base),
+        StationaryScenario("heldout_close_gap", len(close_gap), horizon, close_gap),
+        AbruptShiftScenario(
+            "heldout_abrupt_shift", len(base), horizon,
+            before=(0.15, 0.25, 0.40, 0.60, 0.80),
+            after=(0.80, 0.60, 0.40, 0.25, 0.15),
+        ),
+        RotatingBestScenario(
+            "heldout_rotating_best", len(base), horizon,
+            base_means=base,
+        ),
+        StationaryScenario("heldout_20_arms", len(many_arms), horizon, many_arms),
     )
 
 
