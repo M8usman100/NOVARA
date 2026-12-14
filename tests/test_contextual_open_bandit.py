@@ -62,6 +62,19 @@ class ContextualOpenBanditTests(unittest.TestCase):
                 scores[action], model.predict(row, action, 1, item)
             )
 
+    def test_precomputed_context_scores_match_single_action_predictions(self):
+        model = ContextualRewardModel()
+        row = event(1, 1)
+        for _ in range(10):
+            model.update(row, 1, 1, ITEMS[1], 1)
+            model.update(row, 0, 1, ITEMS[0], 0)
+        prepared = model.prepare_items(ITEMS)
+        scores = model.score_all(row, 1, ITEMS, prepared)
+        for action, item in enumerate(ITEMS):
+            self.assertAlmostEqual(
+                scores[action], model.predict(row, action, 1, item)
+            )
+
     def test_ope_accumulator_calculates_ips_snips_and_dr(self):
         acc = OPEAccumulator("test")
         acc.add(
