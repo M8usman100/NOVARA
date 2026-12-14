@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This benchmark compares NOVARA, three one-component-at-a-time NOVARA ablations, and Random, Greedy, Epsilon-Greedy, and UCB1. It separates two previously reported development environments from four held-out configurations. Held-out scenarios are evaluated without changing policy weights or hyperparameters.
+This benchmark compares NOVARA, three one-component-at-a-time NOVARA ablations, and Random, Greedy, Epsilon-Greedy, and UCB1. It separates two development environments from six held-out configurations. Held-out scenarios are evaluated without changing policy weights or hyperparameters.
 
 ## Previously reported development scenarios
 
