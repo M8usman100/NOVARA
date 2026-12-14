@@ -85,11 +85,11 @@ See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and l
 
 ## Real-world replay pilot
 
-A first offline replay pilot uses the public ZOZOTOWN Open Bandit Dataset. It validates the logged-data pipeline but is too small to rank policies reliably. The current run is position-stratified and context-free; it does not yet use user or item features. See [Open Bandit evaluation](docs/open-bandit.md) for methodology, results, and limitations.
+A first 10,000-row offline replay pilot validated the logged-data pipeline but was too small to rank policies. A second phase adds a contextual reward model and IPS/SNIPS/DR evaluation on larger slices of the full Open Bandit Dataset. See [initial replay pilot](docs/open-bandit.md) and [contextual OPE methodology](docs/contextual-open-bandit.md). The full-data workflow processes 500,000 training rows and 500,000 rows from each of two evaluation splits by default.
 
 ## Research roadmap
 
-Next research priorities: scale the real logged-data replay beyond the 10,000-row pilot, add user/item-context features with propensity-aware evaluation, test delayed feedback and heavy-tailed rewards, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
+Next research priorities: inspect the full-data contextual OPE results and estimator diagnostics, test delayed feedback and temporal drift, add clustered uncertainty estimates, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
 
 ## License
 
