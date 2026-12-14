@@ -68,20 +68,25 @@ Contexts and actions must be hashable. Numeric inputs must be finite real number
 
 The engine stores state in memory only. It is not thread-safe and does not persist observations. `report` is read-only; considering a candidate does not create history for it.
 
-## Research roadmap
-
-Next: add ablation studies, broader non-stationary environments, and external reproducibility checks. The current synthetic benchmark is not sufficient to claim general performance or causal validity.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
 ## Benchmarks
 
-Compare NOVARA with Random, Greedy, Epsilon-Greedy, and UCB1 on stationary and drifting Bernoulli bandits:
+Run tests and the reproducible stationary/drifting bandit benchmarks:
 
 ```bash
 python -m unittest discover -s tests -v
 python -m benchmarks.runner --seeds 100 --horizon 2000
 ```
 
-The benchmark writes raw per-seed results, aggregate summaries, and paired-seed regret comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and limitations, and [the first 100-seed results](docs/benchmark-results.md) for measured outcomes.
+The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation.
+
+The one-at-a-time ablation experiment found that exploration and peer lift improved regret in the two tested synthetic environments. Removing novelty showed no measurable penalty. These findings are limited to the tested simulator and fixed configuration; they are not proof of general component effects or causal validity.
+
+See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and limitations, and [measured results and ablations](docs/benchmark-results.md) for tables and reproduction details.
+
+## Research roadmap
+
+Next research priorities: evaluate more diverse stationary and non-stationary environments, test robustness across held-out configurations, investigate novelty's lack of measurable benefit, and add cost-sensitive and external reproducibility checks. Do not claim general performance or causal validity from the current synthetic benchmark.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
