@@ -107,7 +107,7 @@ class EpsilonGreedyPolicy(GreedyPolicy):
     def select(self) -> int:
         if self.rng.random() < self.epsilon:
             return self.rng.randrange(len(self.counts))
-        return super().select(probabilities)
+        return super().select()
 
 
 class UCB1Policy(GreedyPolicy):
@@ -140,7 +140,7 @@ class NovaraPolicy(Policy):
         # every arm, so only observed feedback can differentiate actions.
         candidates = [
             Candidate(action=index, predicted_reward=self.last_prediction)
-            for index in range(len(probabilities))
+            for index in range(self.arms)
         ]
         return self.engine.choose(self.context, candidates).action
 
