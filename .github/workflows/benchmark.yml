@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "benchmarks/**"
+      - "benchmarks/runner.py"
       - "novara.py"
       - ".github/workflows/benchmark.yml"
 
