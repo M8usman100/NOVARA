@@ -255,6 +255,7 @@ def event_stream(
     *,
     skip: int = 0,
     limit: int | None = None,
+    n_actions: int = 80,
 ) -> Iterable[dict[str, str]]:
     member = find_member(archive, behavior, "all.csv")
     handle, reader = open_csv(archive, member)
@@ -266,7 +267,7 @@ def event_stream(
         missing = required - set(reader.fieldnames or [])
         if missing:
             raise ValueError(f"{member} is missing columns: {sorted(missing)}")
-        affinity_fields = [f"{AFFINITY_PREFIX}{i}" for i in range(80)]
+        affinity_fields = [f"{AFFINITY_PREFIX}{i}" for i in range(n_actions)]
         missing_affinity = set(affinity_fields) - set(reader.fieldnames or [])
         if missing_affinity:
             raise ValueError(f"{member} is missing affinity fields.")
@@ -307,7 +308,7 @@ def train_model(
     model = ContextualRewardModel()
     engine = AdaptiveDecisionEngine()
     trained = 0
-    for row in event_stream(archive, "random", limit=train_rows):
+    for row in event_stream(archive, "random", limit=train_rows, n_actions=len(item_context)):
         action, position, reward, _ = validate_event(row, len(item_context))
         predicted = model.update(row, action, position, item_context[action], reward)
         engine.observe(position, action, reward, predicted_reward=predicted)
@@ -334,7 +335,7 @@ def evaluate_stream(
         for name in ("random", "contextual_greedy", "contextual_epsilon_greedy", "contextual_novara")
     }
     rows = 0
-    for row in event_stream(archive, behavior, skip=skip, limit=limit):
+    for row in event_stream(archive, behavior, skip=skip, limit=limit, n_actions=n_actions):
         action, position, reward, logging_probability = validate_event(row, n_actions)
         q_values = model.score_all(row, position, item_context)
         greedy_action = max(range(n_actions), key=q_values.__getitem__)
