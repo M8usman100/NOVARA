@@ -310,7 +310,14 @@ def event_stream(
         missing_affinity = set(affinity_fields) - set(reader.fieldnames or [])
         if missing_affinity:
             raise ValueError(f"{member} is missing affinity fields.")
+        previous_timestamp = ""
         for index, row in enumerate(reader):
+            timestamp = row.get("timestamp", "")
+            if not timestamp:
+                raise ValueError(f"Missing timestamp in {member} at row {index + 2}.")
+            if previous_timestamp and timestamp < previous_timestamp:
+                raise ValueError(f"{member} is not ordered chronologically.")
+            previous_timestamp = timestamp
             if index < skip:
                 continue
             if limit is not None and index >= skip + limit:
