@@ -54,7 +54,7 @@ class DriftingScenario(Scenario):
 class Policy:
     name = "policy"
 
-    def select(self, probabilities: list[float]) -> int:
+    def select(self) -> int:
         raise NotImplementedError
 
     def update(self, arm: int, reward: float) -> None:
@@ -68,7 +68,7 @@ class RandomPolicy(Policy):
         self.arms = arms
         self.rng = rng
 
-    def select(self, probabilities: list[float]) -> int:
+    def select(self) -> int:
         return self.rng.randrange(self.arms)
 
     def update(self, arm: int, reward: float) -> None:
@@ -83,7 +83,7 @@ class GreedyPolicy(Policy):
         self.counts = [0] * arms
         self.means = [0.0] * arms
 
-    def select(self, probabilities: list[float]) -> int:
+    def select(self) -> int:
         untried = [i for i, count in enumerate(self.counts) if count == 0]
         if untried:
             return untried[0]
@@ -104,7 +104,7 @@ class EpsilonGreedyPolicy(GreedyPolicy):
         super().__init__(arms, rng)
         self.epsilon = epsilon
 
-    def select(self, probabilities: list[float]) -> int:
+    def select(self) -> int:
         if self.rng.random() < self.epsilon:
             return self.rng.randrange(len(self.counts))
         return super().select(probabilities)
@@ -113,7 +113,7 @@ class EpsilonGreedyPolicy(GreedyPolicy):
 class UCB1Policy(GreedyPolicy):
     name = "ucb1"
 
-    def select(self, probabilities: list[float]) -> int:
+    def select(self) -> int:
         untried = [i for i, count in enumerate(self.counts) if count == 0]
         if untried:
             return untried[0]
@@ -135,7 +135,7 @@ class NovaraPolicy(Policy):
         self.context = "benchmark"
         self.last_prediction = 0.5
 
-    def select(self, probabilities: list[float]) -> int:
+    def select(self) -> int:
         # The policy receives no true arm means. A constant prior is used for
         # every arm, so only observed feedback can differentiate actions.
         candidates = [
@@ -181,7 +181,7 @@ def run_trial(
 
     for step in range(scenario.horizon):
         probabilities = scenario.probabilities(step)
-        arm = policy.select(probabilities)
+        arm = policy.select()
         reward = float(reward_rng.random() < probabilities[arm])
         policy.update(arm, reward)
         cumulative_reward += reward
