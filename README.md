@@ -89,7 +89,7 @@ A first offline replay pilot uses the public ZOZOTOWN Open Bandit Dataset. It va
 
 ## Research roadmap
 
-Next research priorities: expand beyond Bernoulli rewards, test contextual and delayed feedback, evaluate cost-sensitive decisions, and validate on external datasets. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
+Next research priorities: scale the real logged-data replay beyond the 10,000-row pilot, add user/item-context features with propensity-aware evaluation, test delayed feedback and heavy-tailed rewards, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
 
 ## License
 
