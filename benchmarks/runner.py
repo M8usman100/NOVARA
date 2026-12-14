@@ -27,8 +27,8 @@ class Scenario:
     def expected_rewards(self, step: int) -> list[float]:
         raise NotImplementedError
 
-    def sample_reward(self, arm: int, step: int, rng: random.Random) -> float:
-        return float(rng.random() < self.expected_rewards(step)[arm])
+    def sample_reward(self, arm: int, expected_reward: float, rng: random.Random) -> float:
+        return float(rng.random() < expected_reward)
 
 
 @dataclass(frozen=True)
@@ -87,8 +87,8 @@ class BetaScenario(Scenario):
     def expected_rewards(self, step: int) -> list[float]:
         return list(self.means)
 
-    def sample_reward(self, arm: int, step: int, rng: random.Random) -> float:
-        mean = self.means[arm]
+    def sample_reward(self, arm: int, expected_reward: float, rng: random.Random) -> float:
+        mean = expected_reward
         return rng.betavariate(mean * self.concentration, (1.0 - mean) * self.concentration)
 
 
@@ -102,13 +102,13 @@ class MixtureBetaScenario(Scenario):
     def expected_rewards(self, step: int) -> list[float]:
         return list(self.means)
 
-    def sample_reward(self, arm: int, step: int, rng: random.Random) -> float:
+    def sample_reward(self, arm: int, expected_reward: float, rng: random.Random) -> float:
         concentration = (
             self.broad_concentration
             if rng.random() < self.broad_probability
             else self.core_concentration
         )
-        mean = self.means[arm]
+        mean = expected_reward
         return rng.betavariate(mean * concentration, (1.0 - mean) * concentration)
 
 
@@ -269,7 +269,7 @@ def run_trial(
     for step in range(scenario.horizon):
         expected_rewards = scenario.expected_rewards(step)
         arm = policy.select()
-        reward = scenario.sample_reward(arm, step, reward_rng)
+        reward = scenario.sample_reward(arm, expected_rewards[arm], reward_rng)
         policy.update(arm, reward)
         cumulative_reward += reward
         cumulative_regret += max(expected_rewards) - expected_rewards[arm]
