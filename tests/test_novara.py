@@ -32,6 +32,18 @@ class NovaraTests(unittest.TestCase):
         result = engine.choose("ctx", [Candidate("a", 0.5)])
         self.assertAlmostEqual(result.predicted_reward, 0.8)
 
+    def test_peer_lift_compares_action_against_other_observed_actions(self):
+        engine = AdaptiveDecisionEngine(
+            exploration=0, peer_weight=1, novelty_weight=0, cost_weight=0
+        )
+        engine.observe("ctx", "a", 0.9)
+        engine.observe("ctx", "b", 0.1)
+        decision = engine.choose("ctx", [
+            Candidate("a", 0.5), Candidate("b", 0.5),
+        ])
+        self.assertEqual(decision.action, "a")
+        self.assertAlmostEqual(decision.peer_lift, 0.8)
+
     def test_learning_updates_statistics(self):
         engine = AdaptiveDecisionEngine()
         engine.observe("ctx", "a", 0.2)
