@@ -50,8 +50,8 @@ class BenchmarkTests(unittest.TestCase):
             with self.subTest(scenario=scenario.name):
                 first = random.Random(17)
                 second = random.Random(17)
-                samples_a = [scenario.sample_reward(2, 0, first) for _ in range(100)]
-                samples_b = [scenario.sample_reward(2, 0, second) for _ in range(100)]
+                samples_a = [scenario.sample_reward(2, scenario.expected_rewards(0)[2], first) for _ in range(100)]
+                samples_b = [scenario.sample_reward(2, scenario.expected_rewards(0)[2], second) for _ in range(100)]
                 self.assertEqual(samples_a, samples_b)
                 self.assertTrue(all(0.0 <= value <= 1.0 for value in samples_a))
 
