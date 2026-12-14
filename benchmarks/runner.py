@@ -130,7 +130,8 @@ class UCB1Policy(GreedyPolicy):
 class NovaraPolicy(Policy):
     name = "novara"
 
-    def __init__(self) -> None:
+    def __init__(self, arms: int) -> None:
+        self.arms = arms
         self.engine = AdaptiveDecisionEngine()
         self.context = "benchmark"
         self.last_prediction = 0.5
@@ -155,7 +156,7 @@ POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...]
     ("greedy", lambda arms, rng: GreedyPolicy(arms, rng)),
     ("epsilon_greedy", lambda arms, rng: EpsilonGreedyPolicy(arms, rng)),
     ("ucb1", lambda arms, rng: UCB1Policy(arms, rng)),
-    ("novara", lambda arms, rng: NovaraPolicy()),
+    ("novara", lambda arms, rng: NovaraPolicy(arms)),
 )
 
 
