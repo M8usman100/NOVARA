@@ -7,6 +7,7 @@ from benchmarks.runner import (
     StationaryScenario,
     DriftingScenario,
     make_scenarios,
+    NovaraPolicy,
     paired_comparisons,
     run_benchmarks,
     run_trial,
@@ -34,6 +35,21 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertGreaterEqual(result["cumulative_regret"], 0.0)
                 self.assertGreaterEqual(result["cumulative_reward"], 0.0)
                 self.assertLessEqual(result["cumulative_reward"], 50.0)
+
+    def test_ablation_variants_disable_only_the_requested_component(self):
+        expected = {
+            "no_exploration": (0.0, 0.25, 0.1),
+            "no_peer_lift": (0.8, 0.0, 0.1),
+            "no_novelty": (0.8, 0.25, 0.0),
+        }
+        for ablation, weights in expected.items():
+            with self.subTest(ablation=ablation):
+                policy = NovaraPolicy(5, ablation=ablation)
+                engine = policy.engine
+                self.assertEqual(
+                    (engine.exploration, engine.peer_weight, engine.novelty_weight),
+                    weights,
+                )
 
     def test_trial_is_reproducible(self):
         scenario = make_scenarios(100)[1]
