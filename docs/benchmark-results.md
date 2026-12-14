@@ -187,4 +187,4 @@ Lower is better. NOVARA is compared with the strongest baseline in each scenario
 
 The first six environments and two Beta-family environments are still synthetic. Continuous bounded rewards are not equivalent to logged production data. Intervals are normal approximations across seeds and do not correct for multiple comparisons. This benchmark is a reproducible simulator result, not real-world validation and not evidence of causal validity.
 
-The prior Run 3 section remains a valid historical record for its earlier eight-scenario code state; Run 4 supersedes it for the current expanded reward-distribution benchmark.
+The prior Run 3 section remains a valid historical record for its earlier six-scenario code state; Run 4 supersedes it for the current expanded reward-distribution benchmark.
