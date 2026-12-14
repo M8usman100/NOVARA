@@ -75,3 +75,13 @@ Compare against epsilon-greedy and UCB on stationary and drifting reward environ
 ## License
 
 MIT. See [LICENSE](LICENSE).
+## Benchmarks
+
+Compare NOVARA with Random, Greedy, Epsilon-Greedy, and UCB1 on stationary and drifting Bernoulli bandits:
+
+```bash
+python -m unittest discover -s tests -v
+python -m benchmarks.runner --seeds 100 --horizon 2000
+```
+
+The benchmark writes raw per-seed results and aggregate summaries with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and limitations.
