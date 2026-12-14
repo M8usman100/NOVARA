@@ -1,3 +1,5 @@
+> **Historical results notice:** Runs 1 and 2 below were produced before the leave-one-out peer-lift correction in NOVARA. They are retained for auditability and must not be treated as performance measurements for the current implementation. The corrected implementation is being evaluated in the expanded six-scenario suite; its results will be added separately after the workflow and artifact are verified.
+
 # Benchmark results
 
 ## Run 1 — baseline policies
