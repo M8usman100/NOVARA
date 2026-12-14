@@ -5,10 +5,8 @@ from novara import AdaptiveDecisionEngine, Candidate
 
 class NovaraTests(unittest.TestCase):
     def test_first_choice_is_deterministic(self):
-        engine = AdaptiveDecisionEngine()
-        result = engine.choose("ctx", [
-            Candidate("a", 0.9),
-            Candidate("b", 0.2),
+        result = AdaptiveDecisionEngine().choose("ctx", [
+            Candidate("a", 0.9), Candidate("b", 0.2),
         ])
         self.assertEqual(result.action, "a")
 
@@ -21,12 +19,15 @@ class NovaraTests(unittest.TestCase):
         self.assertEqual(result.action, "cheap")
 
     def test_no_feasible_action_raises(self):
-        engine = AdaptiveDecisionEngine()
-        with self.assertRaises(ValueError):
-            engine.choose("ctx", [Candidate("a", 1, cost=2)], budget=1)
+        with self.assertRaisesRegex(ValueError, "No candidate"):
+            AdaptiveDecisionEngine().choose(
+                "ctx", [Candidate("a", 1, cost=2)], budget=1
+            )
 
     def test_prediction_bias_calibration(self):
-        engine = AdaptiveDecisionEngine(exploration=0, peer_weight=0, novelty_weight=0, cost_weight=0)
+        engine = AdaptiveDecisionEngine(
+            exploration=0, peer_weight=0, novelty_weight=0, cost_weight=0
+        )
         engine.observe("ctx", "a", 0.8, predicted_reward=0.5)
         result = engine.choose("ctx", [Candidate("a", 0.5)])
         self.assertAlmostEqual(result.predicted_reward, 0.8)
@@ -41,20 +42,87 @@ class NovaraTests(unittest.TestCase):
         self.assertAlmostEqual(report["sample_variance"], 0.18)
 
     def test_duplicate_actions_rejected(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "unique"):
             AdaptiveDecisionEngine().choose("ctx", [
                 Candidate("a", 0.1), Candidate("a", 0.2)
             ])
 
-    def test_invalid_numbers_rejected(self):
+    def test_non_finite_values_rejected(self):
+        engine = AdaptiveDecisionEngine()
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    engine.choose("ctx", [Candidate("a", value)])
+                with self.assertRaises(ValueError):
+                    engine.observe("ctx", "a", value)
+
+    def test_boolean_and_complex_numeric_inputs_rejected(self):
+        with self.assertRaises(TypeError):
+            AdaptiveDecisionEngine(exploration=True)
+        with self.assertRaises(TypeError):
+            AdaptiveDecisionEngine().choose("ctx", [Candidate("a", 1 + 2j)])
+        with self.assertRaises(TypeError):
+            AdaptiveDecisionEngine().observe("ctx", "a", True)
+
+    def test_negative_weights_and_cost_rejected(self):
         with self.assertRaises(ValueError):
-            AdaptiveDecisionEngine().choose("ctx", [Candidate("a", float("nan"))])
+            AdaptiveDecisionEngine(cost_weight=-1)
         with self.assertRaises(ValueError):
-            AdaptiveDecisionEngine().observe("ctx", "a", float("inf"))
+            AdaptiveDecisionEngine().choose("ctx", [Candidate("a", 1, -1)])
+
+    def test_invalid_budget_rejected(self):
+        engine = AdaptiveDecisionEngine()
+        for budget in (-1, float("nan"), float("inf")):
+            with self.subTest(budget=budget):
+                with self.assertRaises(ValueError):
+                    engine.choose("ctx", [Candidate("a", 1)], budget=budget)
+
+    def test_unhashable_context_and_action_rejected(self):
+        engine = AdaptiveDecisionEngine()
+        with self.assertRaisesRegex(TypeError, "context"):
+            engine.choose([], [Candidate("a", 1)])
+        with self.assertRaisesRegex(TypeError, "context"):
+            engine.observe([], "a", 1)
+        with self.assertRaisesRegex(TypeError, "action"):
+            engine.observe("ctx", [], 1)
+
+    def test_unhashable_candidate_action_rejected(self):
+        with self.assertRaisesRegex(TypeError, "hashable"):
+            AdaptiveDecisionEngine().choose("ctx", [Candidate([], 1)])
+
+    def test_non_candidate_input_rejected(self):
+        with self.assertRaisesRegex(TypeError, "Candidate"):
+            AdaptiveDecisionEngine().choose("ctx", [("a", 1)])
 
     def test_empty_candidates_rejected(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "At least one"):
             AdaptiveDecisionEngine().choose("ctx", [])
+
+    def test_generator_candidates_supported(self):
+        candidates = (Candidate(str(i), i) for i in range(3))
+        self.assertEqual(AdaptiveDecisionEngine().choose("ctx", candidates).action, "2")
+
+    def test_report_of_unknown_pair_does_not_create_history(self):
+        engine = AdaptiveDecisionEngine()
+        self.assertEqual(engine.report("ctx", "a")["count"], 0)
+        result = engine.choose("ctx", [Candidate("a", 0)])
+        self.assertEqual(result.exploration, 0)
+        self.assertEqual(len(engine._stats), 0)
+
+    def test_failed_observation_does_not_partially_update_state(self):
+        engine = AdaptiveDecisionEngine()
+        engine.observe("ctx", "a", 1e308)
+        before = engine.report("ctx", "a")
+        with self.assertRaises(ValueError):
+            engine.observe("ctx", "a", -1e308)
+        self.assertEqual(engine.report("ctx", "a"), before)
+
+    def test_prediction_error_overflow_rejected_without_update(self):
+        engine = AdaptiveDecisionEngine()
+        with self.assertRaises(ValueError):
+            engine.observe("ctx", "a", 1e308, predicted_reward=-1e308)
+        self.assertEqual(engine.report("ctx", "a")["count"], 0)
+        self.assertEqual(len(engine._stats), 0)
 
 
 if __name__ == "__main__":
