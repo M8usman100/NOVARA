@@ -130,9 +130,16 @@ class UCB1Policy(GreedyPolicy):
 class NovaraPolicy(Policy):
     name = "novara"
 
-    def __init__(self, arms: int) -> None:
+    def __init__(self, arms: int, *, ablation: str | None = None) -> None:
         self.arms = arms
-        self.engine = AdaptiveDecisionEngine()
+        weights = {
+            "no_exploration": {"exploration": 0.0},
+            "no_peer_lift": {"peer_weight": 0.0},
+            "no_novelty": {"novelty_weight": 0.0},
+        }
+        if ablation is not None and ablation not in weights:
+            raise ValueError(f"Unknown NOVARA ablation: {ablation}")
+        self.engine = AdaptiveDecisionEngine(**(weights.get(ablation, {})))
         self.context = "benchmark"
         self.last_prediction = 0.5
 
@@ -157,6 +164,9 @@ POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...]
     ("epsilon_greedy", lambda arms, rng: EpsilonGreedyPolicy(arms, rng)),
     ("ucb1", lambda arms, rng: UCB1Policy(arms, rng)),
     ("novara", lambda arms, rng: NovaraPolicy(arms)),
+    ("novara_no_exploration", lambda arms, rng: NovaraPolicy(arms, ablation="no_exploration")),
+    ("novara_no_peer_lift", lambda arms, rng: NovaraPolicy(arms, ablation="no_peer_lift")),
+    ("novara_no_novelty", lambda arms, rng: NovaraPolicy(arms, ablation="no_novelty")),
 )
 
 
