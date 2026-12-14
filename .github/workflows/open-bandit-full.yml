@@ -1,0 +1,48 @@
+name: Full Open Bandit contextual evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      train_rows:
+        description: Random-logging training rows
+        required: true
+        default: "500000"
+      eval_rows:
+        description: Rows per evaluation split
+        required: true
+        default: "500000"
+
+permissions:
+  contents: read
+
+jobs:
+  contextual-ope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Download full Open Bandit Dataset
+        run: |
+          curl --fail --location --retry 3 --retry-delay 5 --show-error \
+            https://research.zozo.com/data_release/open_bandit_dataset.zip \
+            --output /tmp/open-bandit-dataset.zip
+          unzip -t /tmp/open-bandit-dataset.zip
+      - name: Run contextual training and off-policy evaluation
+        run: |
+          python -m benchmarks.contextual_open_bandit \
+            --zip /tmp/open-bandit-dataset.zip \
+            --train-rows "${{ inputs.train_rows }}" \
+            --eval-rows "${{ inputs.eval_rows }}" \
+            --output open-bandit-contextual.csv
+      - name: Upload evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: novara-contextual-open-bandit-results
+          path: |
+            open-bandit-contextual.csv
+            open-bandit-contextual.json
+          if-no-files-found: error
+          retention-days: 90
