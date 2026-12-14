@@ -55,7 +55,7 @@ engine.observe(
 - `novelty`: `1 / sqrt(1 + action_trials)`.
 - `cost_penalty`: `cost_weight * candidate.cost`.
 
-All weights default to fixed heuristic values and should be tuned using held-out experiments. Reward predictions, observed rewards, and costs must use consistent scales.
+All weights default to fixed heuristic values. Tune only on development data, then freeze the configuration before evaluating held-out scenarios. Reward predictions, observed rewards, and costs must use consistent scales.
 
 ## API
 
@@ -77,9 +77,9 @@ python -m unittest discover -s tests -v
 python -m benchmarks.runner --seeds 100 --horizon 2000
 ```
 
-The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two previously reported development scenarios and four held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, and a 20-arm action set. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
+The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two development scenarios and four held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, and a 20-arm action set. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
 
-The one-at-a-time ablation experiment found that exploration and peer lift improved regret in the two tested synthetic environments. Removing novelty showed no measurable penalty. These findings are limited to the tested simulator and fixed configuration; they are not proof of general component effects or causal validity.
+Earlier baseline and ablation tables are retained as historical records. They predate the corrected leave-one-out peer-lift calculation and must not be treated as measurements of the current implementation. Current corrected-code results will be reported only after the expanded benchmark completes and its artifact is inspected.
 
 See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and limitations, and [measured results and ablations](docs/benchmark-results.md) for tables and reproduction details.
 
