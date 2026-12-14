@@ -44,15 +44,16 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_summary_calculates_confidence_interval(self):
         rows = [
-            {"scenario": "s", "policy": "p", "cumulative_regret": 10.0,
+            {"scenario": "s", "policy": "p", "cumulative_regret": 0.0,
              "cumulative_reward": 20.0},
-            {"scenario": "s", "policy": "p", "cumulative_regret": 12.0,
+            {"scenario": "s", "policy": "p", "cumulative_regret": 10.0,
              "cumulative_reward": 22.0},
         ]
         result = summarize(rows)[0]
         self.assertEqual(result["trials"], 2)
         self.assertLessEqual(result["regret_ci95_low"], 11.0)
-        self.assertGreaterEqual(result["regret_ci95_high"], 11.0)
+        self.assertGreaterEqual(result["regret_ci95_high"], 5.0)
+        self.assertLess(result["regret_ci95_low"], 0.0)
 
     def test_full_run_writes_raw_and_summary_csv(self):
         with tempfile.TemporaryDirectory() as directory:
