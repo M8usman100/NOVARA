@@ -11,6 +11,11 @@ on:
         description: Rows per evaluation split
         required: true
         default: "500000"
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/contextual_open_bandit.py"
+      - ".github/workflows/open-bandit-full.yml"
 
 permissions:
   contents: read
@@ -34,8 +39,8 @@ jobs:
         run: |
           python -m benchmarks.contextual_open_bandit \
             --zip /tmp/open-bandit-dataset.zip \
-            --train-rows "${{ inputs.train_rows }}" \
-            --eval-rows "${{ inputs.eval_rows }}" \
+            --train-rows "${{ inputs.train_rows || '500000' }}" \
+            --eval-rows "${{ inputs.eval_rows || '500000' }}" \
             --output open-bandit-contextual.csv
       - name: Upload evaluation report
         uses: actions/upload-artifact@v4
