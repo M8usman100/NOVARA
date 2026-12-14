@@ -21,7 +21,7 @@ python -m unittest discover -s tests -v
 python -m benchmarks.runner --seeds 100 --horizon 2000
 ~~~
 
-The runner writes benchmark-results/raw_results.csv and benchmark-results/summary.csv. Raw output contains one row per scenario, seed, and policy. Summary output aggregates each scenario/policy pair.
+The runner writes raw_results.csv, summary.csv, and paired_comparisons.csv under benchmark-results/. The paired file compares NOVARA's cumulative pseudo-regret with each baseline on matching seeds; negative differences favor NOVARA. Its 95% intervals are normal-approximation intervals over per-seed paired differences.
 
 For a quick smoke test:
 
