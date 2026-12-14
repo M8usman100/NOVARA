@@ -35,10 +35,19 @@ State is process-local and in-memory. The engine is not thread-safe; callers mus
 - Failed observation updates do not partially change accumulated statistics.
 - `report` does not mutate state or create unseen records.
 
-## Validation roadmap
+## Validation status and next work
 
-- Compare cumulative regret against epsilon-greedy and UCB baselines.
-- Test stationary and drifting reward distributions across many random seeds.
-- Ablate calibration, peer lift, novelty, and cost terms independently.
-- Measure decision latency and memory growth.
-- Evaluate on held-out seeds and publish raw benchmark data.
+Completed in the current benchmark suite:
+
+- Compared against Random, Greedy, Epsilon-Greedy, and UCB1 on six synthetic scenarios with 100 matched seeds and a 2,000-round horizon.
+- Added four held-out configurations: close reward gaps, abrupt ranking reversal, rotating best arm, and a 20-arm action set.
+- Published raw per-seed results, aggregate confidence intervals, and paired ablation comparisons.
+- Corrected peer lift to use a leave-one-action-out baseline and reduced its calculation to O(k) per decision.
+
+Next validation priorities:
+
+- Test continuous, heavy-tailed, and correlated reward distributions instead of Bernoulli rewards alone.
+- Add contextual and delayed-feedback environments, then test whether the policy handles non-stationarity without stale-history bias.
+- Measure decision latency and memory growth as both candidate count and observed context-action count increase.
+- Evaluate cost-sensitive decisions and compare against cost-aware baselines.
+- Investigate why peer lift hurts in the rotating-best environment and why Greedy leads in the 20-arm environment. Do not tune against the existing held-out set; reserve new seeds and scenarios for future confirmation.
