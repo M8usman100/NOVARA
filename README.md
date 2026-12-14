@@ -77,7 +77,7 @@ python -m unittest discover -s tests -v
 python -m benchmarks.runner --seeds 100 --horizon 2000
 ```
 
-The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two development scenarios and four held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, and a 20-arm action set. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
+The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two development scenarios and six held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, a 20-arm action set, continuous Beta rewards, and a Beta-mixture reward distribution. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
 
 Earlier baseline and ablation tables are retained as historical records. They predate the corrected leave-one-out peer-lift calculation and must not be treated as measurements of the current implementation. The corrected six-scenario benchmark has now completed; see the current run and its inspected CSV results in the benchmark results document.
 
