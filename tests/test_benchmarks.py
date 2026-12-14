@@ -7,6 +7,7 @@ from benchmarks.runner import (
     StationaryScenario,
     DriftingScenario,
     make_scenarios,
+    paired_comparisons,
     run_benchmarks,
     run_trial,
     summarize,
@@ -60,6 +61,20 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(len(summary), 2 * len(POLICY_FACTORIES))
             self.assertTrue((Path(directory) / "raw_results.csv").is_file())
             self.assertTrue((Path(directory) / "summary.csv").is_file())
+            self.assertTrue((Path(directory) / "paired_comparisons.csv").is_file())
+
+    def test_paired_comparisons_use_matching_seeds(self):
+        rows = [
+            {"scenario": "s", "policy": "novara", "seed": 1, "cumulative_regret": 8.0},
+            {"scenario": "s", "policy": "baseline", "seed": 1, "cumulative_regret": 10.0},
+            {"scenario": "s", "policy": "novara", "seed": 2, "cumulative_regret": 12.0},
+            {"scenario": "s", "policy": "baseline", "seed": 2, "cumulative_regret": 15.0},
+        ]
+        result = paired_comparisons(rows)[0]
+        self.assertEqual(result["paired_trials"], 2)
+        self.assertEqual(result["mean_regret_difference"], -2.5)
+        self.assertLess(result["ci95_low"], -2.5)
+        self.assertGreater(result["ci95_high"], -2.5)
 
     def test_invalid_run_parameters_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
