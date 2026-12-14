@@ -6,7 +6,8 @@ Peer-relative lift is observational and is not a causal-effect estimator.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import log, sqrt
+from math import isfinite, log, sqrt
+from numbers import Real
 from typing import Hashable, Iterable
 
 
@@ -36,27 +37,37 @@ class _Stats:
     prediction_error_sum: float = 0.0
     prediction_count: int = 0
 
-    def add(self, reward: float, prediction_error: float | None) -> None:
-        self.count += 1
-        delta = reward - self.mean
-        self.mean += delta / self.count
-        self.m2 += delta * (reward - self.mean)
-        if prediction_error is not None:
-            self.prediction_error_sum += prediction_error
-            self.prediction_count += 1
-
     @property
     def prediction_bias(self) -> float:
         if not self.prediction_count:
             return 0.0
         return self.prediction_error_sum / self.prediction_count
 
+    def add(self, reward: float, prediction_error: float | None) -> None:
+        # Calculate first so an overflow cannot leave partially-mutated state.
+        count = self.count + 1
+        delta = reward - self.mean
+        mean = self.mean + delta / count
+        m2 = self.m2 + delta * (reward - mean)
+        error_sum = self.prediction_error_sum
+        prediction_count = self.prediction_count
+        if prediction_error is not None:
+            error_sum += prediction_error
+            prediction_count += 1
+        if not all(isfinite(x) for x in (mean, m2, error_sum)):
+            raise ValueError("Observation would overflow the running statistics.")
+        self.count = count
+        self.mean = mean
+        self.m2 = m2
+        self.prediction_error_sum = error_sum
+        self.prediction_count = prediction_count
+
 
 class AdaptiveDecisionEngine:
     """Ranks actions and learns from observed rewards.
 
-    Rewards and predictions should use a consistent scale. The engine does not
-    assume rewards are probabilities; they may be any finite numeric utility.
+    Rewards and predictions must use a consistent numeric scale. Rewards may
+    be any finite real utility; they are not assumed to be probabilities.
     """
 
     def __init__(
@@ -67,22 +78,34 @@ class AdaptiveDecisionEngine:
         novelty_weight: float = 0.1,
         cost_weight: float = 0.05,
     ) -> None:
-        weights = (exploration, peer_weight, novelty_weight, cost_weight)
-        if any(not self._finite(x) or x < 0 for x in weights):
-            raise ValueError("All weights must be finite and non-negative.")
-        self.exploration = exploration
-        self.peer_weight = peer_weight
-        self.novelty_weight = novelty_weight
-        self.cost_weight = cost_weight
+        self.exploration = self._number(exploration, "exploration")
+        self.peer_weight = self._number(peer_weight, "peer_weight")
+        self.novelty_weight = self._number(novelty_weight, "novelty_weight")
+        self.cost_weight = self._number(cost_weight, "cost_weight")
+        if min(self.exploration, self.peer_weight,
+               self.novelty_weight, self.cost_weight) < 0:
+            raise ValueError("All weights must be non-negative.")
         self._stats: dict[tuple[Hashable, Hashable], _Stats] = {}
         self._context_trials: dict[Hashable, int] = {}
 
     @staticmethod
-    def _finite(value: float) -> bool:
+    def _number(value: Real, name: str) -> float:
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise TypeError(f"{name} must be a real number, not {type(value).__name__}.")
         try:
-            return value == value and abs(value) != float("inf")
-        except (TypeError, ValueError):
-            return False
+            result = float(value)
+        except (OverflowError, TypeError, ValueError) as exc:
+            raise ValueError(f"{name} must be finite.") from exc
+        if not isfinite(result):
+            raise ValueError(f"{name} must be finite.")
+        return result
+
+    @staticmethod
+    def _hashable(value: Hashable, name: str) -> None:
+        try:
+            hash(value)
+        except TypeError as exc:
+            raise TypeError(f"{name} must be hashable.") from exc
 
     def _get_stats(self, context: Hashable, action: Hashable) -> _Stats:
         return self._stats.setdefault((context, action), _Stats())
@@ -94,45 +117,53 @@ class AdaptiveDecisionEngine:
         *,
         budget: float | None = None,
     ) -> Decision:
-        items = list(candidates)
+        self._hashable(context, "context")
+        if budget is not None:
+            budget = self._number(budget, "budget")
+            if budget < 0:
+                raise ValueError("budget must be non-negative.")
+
+        try:
+            items = list(candidates)
+        except TypeError as exc:
+            raise TypeError("candidates must be an iterable of Candidate objects.") from exc
         if not items:
             raise ValueError("At least one candidate is required.")
-        if budget is not None and (not self._finite(budget) or budget < 0):
-            raise ValueError("Budget must be finite and non-negative.")
 
         seen: set[Hashable] = set()
         for item in items:
-            try:
-                duplicate = item.action in seen
-                seen.add(item.action)
-            except TypeError as exc:
-                raise TypeError("Candidate actions must be hashable.") from exc
-            if duplicate:
+            if not isinstance(item, Candidate):
+                raise TypeError("Every candidate must be a Candidate instance.")
+            self._hashable(item.action, "candidate action")
+            if item.action in seen:
                 raise ValueError("Candidate actions must be unique per decision.")
-            if not self._finite(item.predicted_reward) or not self._finite(item.cost):
-                raise ValueError("Predictions and costs must be finite.")
-            if item.cost < 0:
+            seen.add(item.action)
+            self._number(item.predicted_reward, "predicted_reward")
+            cost = self._number(item.cost, "cost")
+            if cost < 0:
                 raise ValueError("Candidate cost cannot be negative.")
 
-        feasible = [x for x in items if budget is None or x.cost <= budget]
+        feasible = [
+            item for item in items
+            if budget is None or float(item.cost) <= budget
+        ]
         if not feasible:
             raise ValueError("No candidate fits the supplied budget.")
 
         total = self._context_trials.get(context, 0)
         peer_stats = [
-            self._get_stats(context, x.action)
-            for x in feasible
-            if self._get_stats(context, x.action).count
+            stats for item in feasible
+            if (stats := self._stats.get((context, item.action), _Stats())).count
         ]
         peer_mean = (
-            sum(s.mean for s in peer_stats) / len(peer_stats)
+            sum(stats.mean for stats in peer_stats) / len(peer_stats)
             if peer_stats else None
         )
 
         ranked: list[Decision] = []
         for item in feasible:
-            stats = self._get_stats(context, item.action)
-            calibrated = item.predicted_reward + stats.prediction_bias
+            stats = self._stats.get((context, item.action), _Stats())
+            calibrated = float(item.predicted_reward) + stats.prediction_bias
             explore = self.exploration * sqrt(log(1 + total) / (1 + stats.count))
             peer_lift = (
                 stats.mean - peer_mean
@@ -140,11 +171,13 @@ class AdaptiveDecisionEngine:
                 else 0.0
             )
             novelty = 1.0 / sqrt(1 + stats.count)
-            penalty = self.cost_weight * item.cost
+            penalty = self.cost_weight * float(item.cost)
             score = (
                 calibrated + explore + self.peer_weight * peer_lift
                 + self.novelty_weight * novelty - penalty
             )
+            if not all(isfinite(x) for x in (calibrated, explore, peer_lift, penalty, score)):
+                raise ValueError("Candidate values produce a non-finite decision score.")
             ranked.append(Decision(
                 action=item.action,
                 score=score,
@@ -166,17 +199,33 @@ class AdaptiveDecisionEngine:
         *,
         predicted_reward: float | None = None,
     ) -> None:
-        if not self._finite(reward):
-            raise ValueError("Reward must be finite.")
-        if predicted_reward is not None and not self._finite(predicted_reward):
-            raise ValueError("Predicted reward must be finite.")
-        error = reward - predicted_reward if predicted_reward is not None else None
-        self._get_stats(context, action).add(reward, error)
+        self._hashable(context, "context")
+        self._hashable(action, "action")
+        reward = self._number(reward, "reward")
+        if predicted_reward is not None:
+            predicted_reward = self._number(predicted_reward, "predicted_reward")
+            prediction_error = reward - predicted_reward
+            if not isfinite(prediction_error):
+                raise ValueError("Prediction error must be finite.")
+        else:
+            prediction_error = None
+
+        # Commit a new pair only after its update has passed all overflow checks.
+        key = (context, action)
+        stats = self._stats.get(key)
+        if stats is None:
+            stats = _Stats()
+            stats.add(reward, prediction_error)
+            self._stats[key] = stats
+        else:
+            stats.add(reward, prediction_error)
         self._context_trials[context] = self._context_trials.get(context, 0) + 1
 
     def report(self, context: Hashable, action: Hashable) -> dict[str, float | int]:
-        """Return a read-only summary of the stored statistics."""
-        stats = self._get_stats(context, action)
+        """Return a snapshot; querying an unseen pair does not mutate state."""
+        self._hashable(context, "context")
+        self._hashable(action, "action")
+        stats = self._stats.get((context, action), _Stats())
         variance = stats.m2 / (stats.count - 1) if stats.count > 1 else 0.0
         return {
             "count": stats.count,
