@@ -84,4 +84,4 @@ python -m unittest discover -s tests -v
 python -m benchmarks.runner --seeds 100 --horizon 2000
 ```
 
-The benchmark writes raw per-seed results, aggregate summaries, and paired-seed regret comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and limitations.
+The benchmark writes raw per-seed results, aggregate summaries, and paired-seed regret comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and limitations, and [the first 100-seed results](docs/benchmark-results.md) for measured outcomes.
