@@ -77,7 +77,7 @@ python -m unittest discover -s tests -v
 python -m benchmarks.runner --seeds 100 --horizon 2000
 ```
 
-The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation.
+The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two previously reported development scenarios and four held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, and a 20-arm action set. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
 
 The one-at-a-time ablation experiment found that exploration and peer lift improved regret in the two tested synthetic environments. Removing novelty showed no measurable penalty. These findings are limited to the tested simulator and fixed configuration; they are not proof of general component effects or causal validity.
 
@@ -85,7 +85,7 @@ See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and l
 
 ## Research roadmap
 
-Next research priorities: evaluate more diverse stationary and non-stationary environments, test robustness across held-out configurations, investigate novelty's lack of measurable benefit, and add cost-sensitive and external reproducibility checks. Do not claim general performance or causal validity from the current synthetic benchmark.
+Next research priorities: expand beyond Bernoulli rewards, test contextual and delayed feedback, evaluate cost-sensitive decisions, and validate on external datasets. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
 
 ## License
 
