@@ -1,0 +1,73 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from benchmarks.runner import (
+    POLICY_FACTORIES,
+    StationaryScenario,
+    DriftingScenario,
+    make_scenarios,
+    run_benchmarks,
+    run_trial,
+    summarize,
+)
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_scenarios_have_expected_bounds(self):
+        stationary, drifting = make_scenarios(100)
+        self.assertIsInstance(stationary, StationaryScenario)
+        self.assertIsInstance(drifting, DriftingScenario)
+        for scenario in (stationary, drifting):
+            values = scenario.probabilities(17)
+            self.assertEqual(len(values), 5)
+            self.assertTrue(all(0.0 <= value <= 1.0 for value in values))
+
+    def test_all_policies_run_and_return_valid_metrics(self):
+        scenario = make_scenarios(50)[0]
+        for name, _ in POLICY_FACTORIES:
+            with self.subTest(policy=name):
+                result = run_trial(scenario, name, seed=123)
+                self.assertEqual(result["policy"], name)
+                self.assertEqual(result["horizon"], 50)
+                self.assertGreaterEqual(result["cumulative_regret"], 0.0)
+                self.assertGreaterEqual(result["cumulative_reward"], 0.0)
+                self.assertLessEqual(result["cumulative_reward"], 50.0)
+
+    def test_trial_is_reproducible(self):
+        scenario = make_scenarios(100)[1]
+        self.assertEqual(
+            run_trial(scenario, "novara", seed=9),
+            run_trial(scenario, "novara", seed=9),
+        )
+
+    def test_summary_calculates_confidence_interval(self):
+        rows = [
+            {"scenario": "s", "policy": "p", "cumulative_regret": 10.0,
+             "cumulative_reward": 20.0},
+            {"scenario": "s", "policy": "p", "cumulative_regret": 12.0,
+             "cumulative_reward": 22.0},
+        ]
+        result = summarize(rows)[0]
+        self.assertEqual(result["trials"], 2)
+        self.assertLessEqual(result["regret_ci95_low"], 11.0)
+        self.assertGreaterEqual(result["regret_ci95_high"], 11.0)
+
+    def test_full_run_writes_raw_and_summary_csv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            raw, summary = run_benchmarks(2, 20, Path(directory))
+            self.assertEqual(len(raw), 2 * 2 * len(POLICY_FACTORIES))
+            self.assertEqual(len(summary), 2 * len(POLICY_FACTORIES))
+            self.assertTrue((Path(directory) / "raw_results.csv").is_file())
+            self.assertTrue((Path(directory) / "summary.csv").is_file())
+
+    def test_invalid_run_parameters_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                run_benchmarks(1, 10, Path(directory))
+            with self.assertRaises(ValueError):
+                run_benchmarks(2, 0, Path(directory))
+
+
+if __name__ == "__main__":
+    unittest.main()
