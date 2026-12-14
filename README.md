@@ -70,7 +70,7 @@ The engine stores state in memory only. It is not thread-safe and does not persi
 
 ## Research roadmap
 
-Compare against epsilon-greedy and UCB on stationary and drifting reward environments. Measure cumulative regret over multiple seeds, report uncertainty intervals, run ablations, and publish benchmark data before making performance claims.
+Next: add ablation studies, broader non-stationary environments, and external reproducibility checks. The current synthetic benchmark is not sufficient to claim general performance or causal validity.
 
 ## License
 
