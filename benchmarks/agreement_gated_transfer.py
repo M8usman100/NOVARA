@@ -40,6 +40,7 @@ class AgreementGatedContextPolicy:
         self,
         context_groups: Mapping[Hashable, Hashable],
         *,
+        target_contexts: Iterable[Hashable],
         min_donor_observations: int = 20,
         min_agreeing_donors: int = 2,
         min_margin: float = 0.10,
@@ -53,6 +54,14 @@ class AgreementGatedContextPolicy:
         for context, group in self.context_groups.items():
             self._hashable(context, "context")
             self._hashable(group, "context group")
+        try:
+            self.target_contexts = frozenset(target_contexts)
+        except TypeError as exc:
+            raise TypeError("target_contexts must be an iterable of hashable contexts") from exc
+        if not self.target_contexts:
+            raise ValueError("target_contexts must not be empty")
+        if not self.target_contexts.issubset(self.context_groups):
+            raise ValueError("Every target context must have a configured context group")
         for value, name in (
             (min_donor_observations, "min_donor_observations"),
             (min_agreeing_donors, "min_agreeing_donors"),
@@ -185,6 +194,7 @@ class AgreementGatedContextPolicy:
         *,
         budget: float | None = None,
     ) -> Decision:
+        self._group(context)
         items = list(candidates)
         if not items:
             raise ValueError("At least one candidate is required")
@@ -192,6 +202,10 @@ class AgreementGatedContextPolicy:
             if not isinstance(item, Candidate):
                 raise TypeError("Every candidate must be a Candidate instance")
             self._hashable(item.action, "candidate action")
+        # Donor contexts are evidence sources only; transfer is applied solely
+        # to explicitly designated recipient contexts.
+        if context not in self.target_contexts:
+            return self.engine.choose(context, items, budget=budget)
         evidence = self._donor_evidence(context, [item.action for item in items])
         if evidence is None:
             return self.engine.choose(context, items, budget=budget)
@@ -256,7 +270,9 @@ def run_trial(scenario: Scenario, policy_name: str, seed: int,
               horizon: int) -> dict[str, float | int | str]:
     engine = AdaptiveDecisionEngine()
     policy = (
-        AgreementGatedContextPolicy(scenario.groups, engine=engine)
+        AgreementGatedContextPolicy(
+            scenario.groups, target_contexts=("target",), engine=engine
+        )
         if policy_name == "gated" else None
     )
     if policy_name not in ("novara", "gated"):
