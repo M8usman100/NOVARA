@@ -224,11 +224,16 @@ class NovaraV2Policy(Policy):
 
     name = "novara_v2"
 
-    def __init__(self, arms: int, rng: random.Random) -> None:
+    def __init__(
+        self, arms: int, rng: random.Random, *, strategy: str = "softmax"
+    ) -> None:
         self.arms = arms
         self.rng = rng
         self.engine = AdaptiveDecisionEngine()
-        self.policy = AdaptivePolicy(self.engine, exploration_floor=0.1, temperature=0.1)
+        self.policy = AdaptivePolicy(
+            self.engine, exploration_floor=0.1, temperature=0.1,
+            strategy=strategy,
+        )
         self.context = "benchmark"
         self.last_prediction = 0.5
 
@@ -247,6 +252,15 @@ class NovaraV2Policy(Policy):
         )
 
 
+class NovaraV2GreedyMixturePolicy(NovaraV2Policy):
+    """NOVARA v2 with uniform exploration plus greedy exploitation mass."""
+
+    name = "novara_v2_greedy_mixture"
+
+    def __init__(self, arms: int, rng: random.Random) -> None:
+        super().__init__(arms, rng, strategy="greedy_mixture")
+
+
 POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...] = (
     ("random", lambda arms, rng: RandomPolicy(arms, rng)),
     ("greedy", lambda arms, rng: GreedyPolicy(arms, rng)),
@@ -254,6 +268,7 @@ POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...]
     ("ucb1", lambda arms, rng: UCB1Policy(arms, rng)),
     ("novara", lambda arms, rng: NovaraPolicy(arms)),
     ("novara_v2", lambda arms, rng: NovaraV2Policy(arms, rng)),
+    ("novara_v2_greedy_mixture", lambda arms, rng: NovaraV2GreedyMixturePolicy(arms, rng)),
     ("novara_no_exploration", lambda arms, rng: NovaraPolicy(arms, ablation="no_exploration")),
     ("novara_no_peer_lift", lambda arms, rng: NovaraPolicy(arms, ablation="no_peer_lift")),
     ("novara_no_novelty", lambda arms, rng: NovaraPolicy(arms, ablation="no_novelty")),
@@ -412,6 +427,7 @@ def run_benchmarks(seeds: int, horizon: int, output_dir: Path) -> tuple[list[dic
     paired = (
         paired_comparisons(raw, reference_policy="novara")
         + paired_comparisons(raw, reference_policy="novara_v2")
+        + paired_comparisons(raw, reference_policy="novara_v2_greedy_mixture")
     )
     write_csv(output_dir / "raw_results.csv", raw)
     write_csv(output_dir / "summary.csv", summary)
