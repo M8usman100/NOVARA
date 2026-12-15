@@ -85,11 +85,11 @@ See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and l
 
 ## Real-world replay pilot
 
-A first 10,000-row offline replay pilot validated the logged-data pipeline but was too small to rank policies. A second phase adds a contextual reward model and IPS/SNIPS/DR evaluation on larger slices of the full Open Bandit Dataset. See [initial replay pilot](docs/open-bandit.md) and [contextual OPE methodology](docs/contextual-open-bandit.md). The full-data workflow processes 500,000 training rows and 500,000 rows from each of two evaluation splits by default.
+A first 10,000-row offline replay pilot validated the logged-data pipeline but was too small to rank policies. A second phase adds a contextual reward model and IPS/SNIPS/DR evaluation on 1.5 million selected rows from the Open Bandit Dataset (not the full 26-million-row archive). See [initial replay pilot](docs/open-bandit.md) and [contextual OPE methodology](docs/contextual-open-bandit.md). The full-data workflow processes 500,000 training rows and 500,000 rows from each of two evaluation splits by default.
 
 ## Research roadmap
 
-Next research priorities: inspect the full-data contextual OPE results and estimator diagnostics, test delayed feedback and temporal drift, add clustered uncertainty estimates, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
+The initial contextual OPE run is complete. NOVARA did not beat the random baseline on the chronological random holdout; its BTS point estimate was higher but had weak overlap and high variance. Next priorities: add clustered uncertainty estimates, improve policy support diagnostics, test delayed feedback and temporal drift, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
 
 ## License
 
