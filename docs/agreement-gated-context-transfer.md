@@ -38,7 +38,10 @@ python -m unittest discover -s tests -v
 python -m benchmarks.agreement_gated_transfer --seeds 100 --horizon 3000
 ```
 
-The matched-seed benchmark covers agreeing donors, opposing donors, and
-unrelated groups. Review paired regret differences and confidence intervals.
+The matched-seed benchmark covers agreeing donors, opposing donors, unrelated
+groups, and a deliberately misleading-consensus case where two donors agree
+but the target has the opposite optimal action. This last case is expected to
+expose residual negative transfer: donor agreement cannot establish target
+similarity. Review paired regret differences and confidence intervals.
 Do not merge based only on a passing workflow; require independent review and
 evidence that the gate blocks adversarial negative transfer.
