@@ -1,9 +1,12 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from benchmarks.change_detection import (
     _ArmDetector,
     ChangeDetectionNovaraPolicy,
     paired_comparisons,
+    run_benchmarks,
     run_trial,
     summarize,
 )
@@ -81,6 +84,15 @@ class ChangeDetectionTests(unittest.TestCase):
         self.assertEqual(result["seeds_with_detection"], 1)
         self.assertLess(result["regret_ci95_low"], 11.0)
         self.assertGreater(result["regret_ci95_high"], 11.0)
+
+    def test_benchmark_writes_raw_summary_and_paired_csvs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "raw.csv"
+            rows = run_benchmarks(2, 20, output)
+            self.assertEqual(len(rows), 8 * 2 * 2)
+            self.assertTrue(output.is_file())
+            self.assertTrue((Path(directory) / "change-detection-summary.csv").is_file())
+            self.assertTrue((Path(directory) / "change-detection-paired.csv").is_file())
 
     def test_unknown_policy_rejected(self):
         with self.assertRaises(ValueError):
