@@ -283,13 +283,36 @@ class AdaptivePolicy:
         items = list(candidates)
         if not items:
             raise ValueError("At least one candidate is required.")
-        # Reuse the engine's complete input, uniqueness, and budget validation.
-        self.engine.choose(context, items, budget=budget)
+        self.engine._hashable(context, "context")
+        if budget is not None:
+            budget = self.engine._number(budget, "budget")
+            if budget < 0:
+                raise ValueError("budget must be non-negative.")
+
+        seen: set[Hashable] = set()
+        for item in items:
+            if not isinstance(item, Candidate):
+                raise TypeError("Every candidate must be a Candidate instance.")
+            self.engine._hashable(item.action, "candidate action")
+            if item.action in seen:
+                raise ValueError("Candidate actions must be unique per decision.")
+            seen.add(item.action)
+            self.engine._number(item.predicted_reward, "predicted_reward")
+            cost = self.engine._number(item.cost, "cost")
+            if cost < 0:
+                raise ValueError("Candidate cost cannot be negative.")
+
+        items = [
+            item for item in items
+            if budget is None or float(item.cost) <= budget
+        ]
+        if not items:
+            raise ValueError("No candidate fits the supplied budget.")
 
         # Score candidates independently: peer lift is excluded because it is
         # an observational comparison and can amplify exposure bias.
         decisions = [
-            self.engine.choose(context, [item], budget=budget)
+            self.engine.choose(context, [item])
             for item in items
         ]
         maximum = max(item.score for item in decisions)
