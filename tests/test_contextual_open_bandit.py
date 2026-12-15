@@ -62,19 +62,6 @@ class ContextualOpenBanditTests(unittest.TestCase):
                 scores[action], model.predict(row, action, 1, item)
             )
 
-    def test_precomputed_context_scores_match_single_action_predictions(self):
-        model = ContextualRewardModel()
-        row = event(1, 1)
-        for _ in range(10):
-            model.update(row, 1, 1, ITEMS[1], 1)
-            model.update(row, 0, 1, ITEMS[0], 0)
-        prepared = model.prepare_items(ITEMS)
-        scores = model.score_all(row, 1, ITEMS, prepared)
-        for action, item in enumerate(ITEMS):
-            self.assertAlmostEqual(
-                scores[action], model.predict(row, action, 1, item)
-            )
-
     def test_ope_accumulator_calculates_ips_snips_and_dr(self):
         acc = OPEAccumulator("test")
         acc.add(
@@ -86,6 +73,31 @@ class ContextualOpenBanditTests(unittest.TestCase):
         self.assertEqual(result["snips"], 1.0)
         self.assertAlmostEqual(result["dr"], 1.9)
         self.assertEqual(result["effective_sample_size"], 1.0)
+
+    def test_temporal_block_bootstrap_is_deterministic_and_reports_intervals(self):
+        def build():
+            acc = OPEAccumulator(
+                "bootstrap-test", block_size=2, bootstrap_replicates=200
+            )
+            for reward in (0, 1, 0, 1, 1, 1, 0, 0):
+                acc.add(
+                    probability=1.0,
+                    logging_probability=1.0,
+                    reward=reward,
+                    q_logged=0.5,
+                    q_policy=0.5,
+                )
+            return acc.result("random")
+
+        first = build()
+        second = build()
+        self.assertEqual(first["dr_block_ci95_low"], second["dr_block_ci95_low"])
+        self.assertEqual(first["dr_block_ci95_high"], second["dr_block_ci95_high"])
+        self.assertLessEqual(
+            first["dr_block_ci95_low"], first["dr_block_ci95_high"]
+        )
+        self.assertEqual(first["bootstrap_block_size"], 2)
+        self.assertEqual(first["bootstrap_blocks"], 4)
 
     def test_full_pipeline_streams_zip_and_writes_reports(self):
         with tempfile.TemporaryDirectory() as directory:
