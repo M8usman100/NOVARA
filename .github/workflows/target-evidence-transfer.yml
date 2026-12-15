@@ -1,0 +1,26 @@
+name: Target-evidence-first transfer experiment
+
+on:
+  pull_request:
+    paths:
+      - "benchmarks/target_evidence_transfer.py"
+      - "tests/test_target_evidence_transfer.py"
+      - "docs/target-evidence-transfer.md"
+      - ".github/workflows/target-evidence-transfer.yml"
+      - "novara.py"
+  workflow_dispatch:
+
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -v
+      - run: python -m benchmarks.target_evidence_transfer --seeds 100 --horizon 3000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novara-target-evidence-transfer
+          path: benchmark-results/*.csv
