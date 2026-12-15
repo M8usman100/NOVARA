@@ -114,7 +114,10 @@ class TargetEvidenceTransferPolicy:
     @staticmethod
     def _winner(means: Mapping[Hashable, float], margin: float):
         ranked = sorted(means.items(), key=lambda item: item[1], reverse=True)
-        if len(ranked) < 2 or ranked[0][1] - ranked[1][1] < margin:
+        if len(ranked) < 2:
+            return None
+        gap = ranked[0][1] - ranked[1][1]
+        if gap <= 0.0 or gap < margin:
             return None
         return ranked[0][0]
 
