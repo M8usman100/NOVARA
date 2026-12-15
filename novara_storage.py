@@ -257,6 +257,8 @@ class SQLiteExperienceStore:
             context_json, action_json, predicted_reward, status = row
             if status != "pending":
                 raise ValueError(f"Decision {decision_id} has already received feedback.")
+            if not math.isfinite(reward - predicted_reward):
+                raise ValueError("Prediction error must be finite.")
 
             cursor = connection.execute(
                 """
