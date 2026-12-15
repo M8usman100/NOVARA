@@ -1,4 +1,4 @@
-"""End-to-end example: select, persist, execute, record delayed feedback, recover."""
+"""End-to-end example: select, persist, execute, reconcile, and recover."""
 from __future__ import annotations
 
 import argparse
@@ -27,25 +27,47 @@ def run_once(
         item.predicted_reward for item in options
         if item.action == decision.action
     )
-
-    # Persist the correlation/idempotency key before external side effects.
     decision_id = store.record_decision(
         context, decision, predicted_reward=original_prediction
     )
-
-    # The executor should use decision_id as its idempotency key when supported.
-    # If execution raises or the process stops here, the ID remains pending for
-    # application-level reconciliation through store.pending_decisions().
     reward = execute(decision.action, decision_id)
-
-    # Persist first. If the process stops before monitor.observe(), rebuilding
-    # the engine from SQLite on restart restores the measured feedback.
     store.record_feedback(decision_id, reward)
     monitor.observe(
         context, decision.action, reward,
         predicted_reward=original_prediction,
     )
     return decision_id, decision, reward
+
+
+def reconcile_pending(
+    store: SQLiteExperienceStore,
+    monitor: NOVARAMonitor,
+    lookup_reward: Callable[[str], float | None],
+    *,
+    limit: int = 100,
+) -> dict[str, list[str]]:
+    """Attach confirmed external outcomes; leave unknown outcomes pending.
+
+    lookup_reward must return a measured reward only when the external system
+    confirms completion for that decision ID. Return None for unknown,
+    running, or unconfirmed operations. Run reconciliation serially per store
+    and monitor; this helper does not provide cross-process locking.
+    """
+    reconciled: list[str] = []
+    unresolved: list[str] = []
+    for pending in store.pending_decisions(limit=limit):
+        decision_id = str(pending["decision_id"])
+        reward = lookup_reward(decision_id)
+        if reward is None:
+            unresolved.append(decision_id)
+            continue
+        store.record_feedback(decision_id, reward)
+        monitor.observe(
+            pending["context"], pending["action"], reward,
+            predicted_reward=pending["predicted_reward"],
+        )
+        reconciled.append(decision_id)
+    return {"reconciled": reconciled, "unresolved": unresolved}
 
 
 def main() -> None:
@@ -55,31 +77,23 @@ def main() -> None:
         help="SQLite database path (default: ./novara-demo.sqlite3)",
     )
     args = parser.parse_args()
-
     store = SQLiteExperienceStore(args.db)
     engine = store.load_engine(engine=AdaptiveDecisionEngine())
     monitor = NOVARAMonitor(engine, history_limit=100)
-
     candidates = [
         Candidate("route-a", predicted_reward=0.60, cost=1.0),
         Candidate("route-b", predicted_reward=0.55, cost=0.5),
     ]
-
-    # Replace this deterministic stand-in with the application's real action
-    # executor and return a measured reward on the same scale as predictions.
     measured_outcomes = {"route-a": 0.72, "route-b": 0.64}
     decision_id, decision, reward = run_once(
         store, monitor, "demo-context", candidates,
         execute=lambda action, idempotency_key: measured_outcomes[action],
     )
-
     print("decision_id:", decision_id)
     print("selected_action:", decision.action)
     print("measured_reward:", reward)
     print("monitor_health:", monitor.report()["health"])
     print("persisted_observations:", store.count())
-
-    # Demonstrate recovery using a fresh engine instance.
     recovered = store.load_engine(engine=AdaptiveDecisionEngine())
     print("recovered_action_count:", recovered.report(
         "demo-context", decision.action
