@@ -12,4 +12,4 @@ license = { text = "MIT" }
 authors = [{ name = "NOVARA contributors" }]
 
 [tool.setuptools]
-py-modules = ["novara", "novara_storage"]
+py-modules = ["novara", "novara_storage", "novara_monitor"]
