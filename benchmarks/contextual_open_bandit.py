@@ -216,7 +216,7 @@ class OPEAccumulator:
         self.clipped_reward_sum = 0.0
         self.max_weight = 0.0
         self.support = 0
-        self.matched_clicks = 0
+        self.supported_clicks = 0
 
     def add(
         self,
@@ -243,7 +243,7 @@ class OPEAccumulator:
         if probability > 0:
             self.support += 1
             if reward:
-                self.matched_clicks += 1
+                self.supported_clicks += 1
         self._block_count += 1
         self._block_dr += dr_value
         self._block_ips += ips_value
@@ -347,13 +347,51 @@ class OPEAccumulator:
             ),
             "max_importance_weight": self.max_weight,
             "support_rate": self.support / n if n else 0.0,
-            "matched_clicks": self.matched_clicks,
+            "supported_clicks": self.supported_clicks,
             "clipped_ips_20": self.clipped_reward_sum / n if n else 0.0,
             "clipped_snips_20": (
                 self.clipped_reward_sum / self.clipped_weight_sum
                 if self.clipped_weight_sum else 0.0
             ),
         }
+
+
+
+def paired_block_difference(
+    target: OPEAccumulator,
+    baseline: OPEAccumulator,
+    dataset: str,
+) -> dict[str, float]:
+    """Paired temporal block-bootstrap CI for target-minus-baseline DR."""
+    target._flush_block()
+    baseline._flush_block()
+    if len(target.blocks) != len(baseline.blocks) or not target.blocks:
+        raise ValueError("Policies must have aligned non-empty temporal blocks.")
+    if any(a[0] != b[0] for a, b in zip(target.blocks, baseline.blocks)):
+        raise ValueError("Policy temporal blocks must have matching row counts.")
+    observed = target.dr.mean - baseline.dr.mean
+    seed = 20261215 + sum(
+        (index + 1) * ord(char)
+        for index, char in enumerate(f"{dataset}|{target.name}-{baseline.name}")
+    )
+    rng = random.Random(seed)
+    samples: list[float] = []
+    block_count = len(target.blocks)
+    for _ in range(target.bootstrap_replicates):
+        count = 0
+        difference_sum = 0.0
+        for _ in range(block_count):
+            index = rng.randrange(block_count)
+            target_block = target.blocks[index]
+            baseline_block = baseline.blocks[index]
+            count += target_block[0]
+            difference_sum += target_block[1] - baseline_block[1]
+        samples.append(difference_sum / count)
+    return {
+        "estimate": observed,
+        "ci95_low": OPEAccumulator._percentile(samples, 0.025),
+        "ci95_high": OPEAccumulator._percentile(samples, 0.975),
+    }
 
 
 def find_member(archive: zipfile.ZipFile, behavior: str, filename: str) -> str:
@@ -529,7 +567,19 @@ def evaluate_stream(
         rows += 1
     if rows == 0:
         raise ValueError(f"No evaluation rows were read from {behavior}/all.")
-    return [acc.result(behavior) for acc in policies.values()]
+    results = [acc.result(behavior) for acc in policies.values()]
+    novara_result = next(row for row in results if row["policy"] == "contextual_novara")
+    for baseline_name, suffix in (
+        ("random", "random"),
+        ("contextual_greedy", "greedy"),
+    ):
+        difference = paired_block_difference(
+            policies["contextual_novara"], policies[baseline_name], behavior
+        )
+        novara_result[f"dr_diff_vs_{suffix}"] = difference["estimate"]
+        novara_result[f"dr_diff_vs_{suffix}_ci95_low"] = difference["ci95_low"]
+        novara_result[f"dr_diff_vs_{suffix}_ci95_high"] = difference["ci95_high"]
+    return results
 
 
 def run(
@@ -572,7 +622,7 @@ def run(
         "ope_estimators": ["IPS", "SNIPS", "DR", "direct method", "clipped IPS/SNIPS"],
         "importance_weight_cap": 20.0,
         "temporal_block_bootstrap": {
-            "method": "non-overlapping contiguous impression blocks",
+            "method": "paired non-overlapping contiguous impression blocks",
             "block_size": block_size,
             "replicates": bootstrap_replicates,
             "seed": "deterministic per split and policy",
