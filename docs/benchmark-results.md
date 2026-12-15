@@ -188,3 +188,99 @@ Lower is better. NOVARA is compared with the strongest baseline in each scenario
 The first six environments and two Beta-family environments are still synthetic. Continuous bounded rewards are not equivalent to logged production data. Intervals are normal approximations across seeds and do not correct for multiple comparisons. This benchmark is a reproducible simulator result, not real-world validation and not evidence of causal validity.
 
 The prior Run 3 section remains a valid historical record for its earlier six-scenario code state; Run 4 supersedes it for the current expanded reward-distribution benchmark.
+
+
+
+# Current benchmark results
+
+## Run 5 — current legacy and stochastic policy comparison
+
+- **Status:** Successful; benchmark artifact downloaded and inspected.
+- **Commit:** `abc3d78028a4a08c4572ebea1732ac2293c8134c`
+- **Workflow:** [GitHub Actions run 49487034193](https://github.com/M8usman100/novara-causal-search/actions/runs/49487034193)
+- **Configuration:** 100 seeds × 2,000 decisions per policy × eight scenarios.
+- **Unit tests:** Python 3.10, 3.11, 3.12, and 3.13 passed.
+
+Mean cumulative pseudo-regret (lower is better):
+
+| Scenario | Legacy NOVARA | Strongest standard baseline | Baseline regret |
+|---|---:|---|---:|
+| Stationary | 29.70 | Epsilon-Greedy | 76.53 |
+| Drifting | 71.74 | Greedy | 113.48 |
+| Close gap | 50.15 | Epsilon-Greedy | 42.64 |
+| Abrupt shift | 79.35 | UCB1 | 118.32 |
+| Rotating best | 165.67 | UCB1 | 140.87 |
+| 20 arms | 142.23 | Greedy | 98.19 |
+| Continuous Beta | 30.14 | Greedy | 22.73 |
+| Beta mixture | 30.36 | Greedy | 16.51 |
+
+Legacy NOVARA's mean regret and normal-approximation 95% confidence intervals across 100 seeds:
+
+| Scenario | Mean | 95% CI |
+|---|---:|---:|
+| Stationary | 29.70 | [27.74, 31.65] |
+| Drifting | 71.74 | [70.28, 73.20] |
+| Close gap | 50.15 | [47.79, 52.50] |
+| Abrupt shift | 79.35 | [69.62, 89.08] |
+| Rotating best | 165.67 | [153.60, 177.74] |
+| 20 arms | 142.23 | [137.96, 146.51] |
+| Continuous Beta | 30.14 | [29.62, 30.66] |
+| Beta mixture | 30.36 | [29.91, 30.81] |
+
+Legacy NOVARA does not win all scenarios. Standard baselines outperform it in close-gap, rotating-best, 20-arm, and both Beta-reward environments. This is evidence about these fixed simulator configurations only.
+
+## Run 6 — experimental greedy-mixture comparison
+
+- **Status:** Successful; artifact inspected. The experiment was not merged.
+- **Commit:** `b99214d516fd5e88d5877e0af5d0aeab2f6285bd`
+- **Workflow:** [GitHub Actions run 49487291439](https://github.com/M8usman100/novara-causal-search/actions/runs/49487291439)
+- **Configuration:** 100 matched seeds × 2,000 decisions × eight scenarios.
+- **Unit tests:** Python 3.10–3.13 passed.
+- **Policy definitions:** v2 softmax uses the legacy engine score and a 10% uniform floor. Greedy mixture assigns 10% uniformly and the remaining 90% to the highest-scoring action(s), splitting exploitation mass across exact ties.
+
+Mean cumulative pseudo-regret:
+
+| Scenario | Legacy NOVARA | v2 softmax | v2 greedy mixture |
+|---|---:|---:|---:|
+| Stationary | 29.70 | 177.82 | 77.92 |
+| Drifting | 71.74 | 226.85 | 124.66 |
+| Close gap | 50.15 | 68.51 | 48.99 |
+| Abrupt shift | 79.35 | 399.20 | 364.88 |
+| Rotating best | 165.67 | 410.24 | 316.41 |
+| 20 arms | 142.23 | 328.00 | 179.96 |
+| Continuous Beta | 30.14 | 175.93 | 73.15 |
+| Beta mixture | 30.36 | 177.22 | 72.95 |
+
+Greedy mixture improved on v2 softmax in all eight scenarios. However, it did not beat legacy NOVARA in seven of eight scenarios. In the close-gap scenario, the paired difference was not distinguishable from zero (greedy-mixture minus legacy: -1.16 regret, 95% CI [-4.39, 2.08]). In the other seven scenarios, greedy-mixture regret was higher than legacy, with paired intervals excluding zero.
+
+**Decision:** PR #2 was not merged and neither stochastic strategy is recommended as the default. The legacy deterministic engine remains the recommended implementation. The stochastic API remains available where explicit action probabilities are required, but its current ranking policy is not competitive on this synthetic suite.
+
+## Run 7 — contextual Open Bandit replay
+
+- **Status:** Successful; CSV/JSON artifacts inspected.
+- **Main workflow:** [GitHub Actions run 49487001365](https://github.com/M8usman100/novara-causal-search/actions/runs/49487001365)
+- **Rows:** 500,000 training, 500,000 chronological random holdout, and 500,000 BTS evaluation rows.
+- **Bootstrap:** 2,000 temporal block replicates, block size 1,000, 500 blocks per evaluation split.
+- **Limit:** no repeated-user cluster adjustment; the event fields used here do not provide a stable user identifier.
+
+DR estimates (click reward per impression):
+
+| Split | Policy | DR | Temporal block 95% CI | ESS | Max weight |
+|---|---|---:|---:|---:|---:|
+| Random holdout | Random | 0.003423 | [0.003188, 0.003659] | 500,000 | 1.00 |
+| Random holdout | Contextual NOVARA | 0.003438 | [0.003210, 0.003682] | 499,576 | 1.15 |
+| BTS | Random | 0.003249 | [0.002585, 0.004165] | 35,734 | 277.78 |
+| BTS | Contextual Greedy | 0.006981 | [0.005587, 0.008462] | 12,363 | 836.82 |
+| BTS | Contextual NOVARA | 0.003308 | [0.002581, 0.004305] | 36,427 | 276.43 |
+
+On random holdout, the paired NOVARA-minus-Random DR difference was +0.000015 (temporal block 95% CI [+0.000007, +0.000023]). The estimated uplift is positive but small in absolute terms; marginal policy intervals overlap.
+
+On BTS, the paired NOVARA-minus-Random difference was +0.000059 (95% CI [+0.000010, +0.000126]), while NOVARA was below contextual Greedy by -0.003673 (95% CI [-0.005358, -0.001978]). NOVARA had better overlap diagnostics than deterministic Greedy on this split, but did not match Greedy's DR point estimate.
+
+These are off-policy estimates from a fitted reward model and historical logged data, not randomized online results. DR depends on model specification; temporal blocks do not account for repeated-user clustering, unmeasured confounding, or all forms of distribution shift. Do not interpret these estimates as causal proof or production performance.
+
+## Overall conclusion
+
+The repository contains a tested, reproducible research implementation with deterministic scoring, feedback updates, optional stochastic action probabilities, synthetic benchmark tooling, and contextual offline evaluation. The evidence does not support claiming universal superiority. Legacy NOVARA is strongest in some synthetic settings, standard baselines win others, and the current stochastic variants underperform legacy NOVARA in most tested scenarios. Contextual replay shows only a very small estimated uplift on the random holdout and no advantage over contextual Greedy on BTS.
+
+All reported numbers are specific to the commits, datasets, split definitions, fixed parameters, and evaluation methods above.
