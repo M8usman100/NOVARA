@@ -247,6 +247,67 @@ class NovaraV2Policy(Policy):
         )
 
 
+
+class DiscountedNovaraPolicy(Policy):
+    """Experimental recency-weighted NOVARA policy for non-stationary rewards.
+
+    Per-arm effective counts and reward sums are exponentially discounted
+    before each new observation. This policy is benchmark-only; it does not
+    change the production engine or its persistence format.
+    """
+
+    def __init__(
+        self,
+        arms: int,
+        *,
+        gamma: float = 0.99,
+        peer_weight: float = 0.25,
+    ) -> None:
+        if not 0.0 < gamma < 1.0:
+            raise ValueError("gamma must be between 0 and 1.")
+        if peer_weight < 0.0 or not math.isfinite(peer_weight):
+            raise ValueError("peer_weight must be finite and non-negative.")
+        self.arms = arms
+        self.gamma = gamma
+        self.peer_weight = peer_weight
+        self.counts = [0.0] * arms
+        self.reward_sums = [0.0] * arms
+        self.exploration = 0.8
+        self.novelty_weight = 0.1
+
+    def select(self) -> int:
+        means = [
+            self.reward_sums[i] / self.counts[i] if self.counts[i] else 0.5
+            for i in range(self.arms)
+        ]
+        observed = [i for i, count in enumerate(self.counts) if count > 0.0]
+        peer_total = sum(means[i] for i in observed)
+        peer_count = len(observed)
+        total = sum(self.counts)
+        scores = []
+        for i in range(self.arms):
+            count = self.counts[i]
+            explore = self.exploration * math.sqrt(math.log1p(total) / (1.0 + count))
+            peer_lift = (
+                means[i] - (peer_total - means[i]) / (peer_count - 1)
+                if count > 0.0 and peer_count > 1 else 0.0
+            )
+            novelty = 1.0 / math.sqrt(1.0 + count)
+            scores.append(
+                means[i] + explore + self.peer_weight * peer_lift
+                + self.novelty_weight * novelty
+            )
+        best = max(scores)
+        return scores.index(best)
+
+    def update(self, arm: int, reward: float) -> None:
+        for i in range(self.arms):
+            self.counts[i] *= self.gamma
+            self.reward_sums[i] *= self.gamma
+        self.counts[arm] += 1.0
+        self.reward_sums[arm] += reward
+
+
 POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...] = (
     ("random", lambda arms, rng: RandomPolicy(arms, rng)),
     ("greedy", lambda arms, rng: GreedyPolicy(arms, rng)),
@@ -254,6 +315,9 @@ POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...]
     ("ucb1", lambda arms, rng: UCB1Policy(arms, rng)),
     ("novara", lambda arms, rng: NovaraPolicy(arms)),
     ("novara_v2", lambda arms, rng: NovaraV2Policy(arms, rng)),
+    ("novara_discounted_099", lambda arms, rng: DiscountedNovaraPolicy(arms, gamma=0.99)),
+    ("novara_discounted_099_no_peer", lambda arms, rng: DiscountedNovaraPolicy(arms, gamma=0.99, peer_weight=0.0)),
+    ("novara_discounted_0995", lambda arms, rng: DiscountedNovaraPolicy(arms, gamma=0.995)),
     ("novara_no_exploration", lambda arms, rng: NovaraPolicy(arms, ablation="no_exploration")),
     ("novara_no_peer_lift", lambda arms, rng: NovaraPolicy(arms, ablation="no_peer_lift")),
     ("novara_no_novelty", lambda arms, rng: NovaraPolicy(arms, ablation="no_novelty")),
@@ -412,6 +476,7 @@ def run_benchmarks(seeds: int, horizon: int, output_dir: Path) -> tuple[list[dic
     paired = (
         paired_comparisons(raw, reference_policy="novara")
         + paired_comparisons(raw, reference_policy="novara_v2")
+        + paired_comparisons(raw, reference_policy="novara_discounted_099")
     )
     write_csv(output_dir / "raw_results.csv", raw)
     write_csv(output_dir / "summary.csv", summary)
