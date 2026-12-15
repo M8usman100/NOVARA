@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from novara import AdaptiveDecisionEngine, Candidate
+from novara import AdaptiveDecisionEngine, AdaptivePolicy, Candidate
 
 
 @dataclass(frozen=True)
@@ -219,12 +219,41 @@ class NovaraPolicy(Policy):
         )
 
 
+class NovaraV2Policy(Policy):
+    """Stochastic NOVARA policy with a uniform action-support floor."""
+
+    name = "novara_v2"
+
+    def __init__(self, arms: int, rng: random.Random) -> None:
+        self.arms = arms
+        self.rng = rng
+        self.engine = AdaptiveDecisionEngine()
+        self.policy = AdaptivePolicy(self.engine, exploration_floor=0.1)
+        self.context = "benchmark"
+        self.last_prediction = 0.5
+
+    def select(self) -> int:
+        candidates = [
+            Candidate(action=index, predicted_reward=self.last_prediction)
+            for index in range(self.arms)
+        ]
+        return self.policy.sample(
+            self.context, candidates, rng=self.rng
+        ).action
+
+    def update(self, arm: int, reward: float) -> None:
+        self.engine.observe(
+            self.context, arm, reward, predicted_reward=self.last_prediction
+        )
+
+
 POLICY_FACTORIES: tuple[tuple[str, Callable[[int, random.Random], Policy]], ...] = (
     ("random", lambda arms, rng: RandomPolicy(arms, rng)),
     ("greedy", lambda arms, rng: GreedyPolicy(arms, rng)),
     ("epsilon_greedy", lambda arms, rng: EpsilonGreedyPolicy(arms, rng)),
     ("ucb1", lambda arms, rng: UCB1Policy(arms, rng)),
     ("novara", lambda arms, rng: NovaraPolicy(arms)),
+    ("novara_v2", lambda arms, rng: NovaraV2Policy(arms, rng)),
     ("novara_no_exploration", lambda arms, rng: NovaraPolicy(arms, ablation="no_exploration")),
     ("novara_no_peer_lift", lambda arms, rng: NovaraPolicy(arms, ablation="no_peer_lift")),
     ("novara_no_novelty", lambda arms, rng: NovaraPolicy(arms, ablation="no_novelty")),
@@ -380,7 +409,10 @@ def run_benchmarks(seeds: int, horizon: int, output_dir: Path) -> tuple[list[dic
                 raw.append(run_trial(scenario, policy_name, seed))
 
     summary = summarize(raw)
-    paired = paired_comparisons(raw)
+    paired = (
+        paired_comparisons(raw, reference_policy="novara")
+        + paired_comparisons(raw, reference_policy="novara_v2")
+    )
     write_csv(output_dir / "raw_results.csv", raw)
     write_csv(output_dir / "summary.csv", summary)
     write_csv(output_dir / "paired_comparisons.csv", paired)
