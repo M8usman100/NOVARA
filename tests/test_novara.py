@@ -1,6 +1,6 @@
 import unittest
 
-from novara import AdaptiveDecisionEngine, Candidate
+from novara import AdaptiveDecisionEngine, AdaptivePolicy, Candidate
 
 
 class NovaraTests(unittest.TestCase):
@@ -136,6 +136,45 @@ class NovaraTests(unittest.TestCase):
         self.assertEqual(engine.report("ctx", "a")["count"], 0)
         self.assertEqual(len(engine._stats), 0)
 
+
+
+    def test_policy_distribution_is_normalized_and_has_full_support(self):
+        policy = AdaptivePolicy(exploration_floor=0.2)
+        distribution = policy.distribution("ctx", [
+            Candidate("a", 0.9), Candidate("b", 0.2), Candidate("c", 0.1),
+        ])
+        probabilities = [item.probability for item in distribution]
+        self.assertAlmostEqual(sum(probabilities), 1.0)
+        self.assertTrue(all(value >= 0.2 / 3 for value in probabilities))
+        self.assertEqual([item.action for item in distribution], ["a", "b", "c"])
+
+    def test_policy_distribution_rejects_duplicate_actions(self):
+        with self.assertRaisesRegex(ValueError, "unique"):
+            AdaptivePolicy().distribution("ctx", [
+                Candidate("a", 0.5), Candidate("a", 0.4),
+            ])
+
+    def test_policy_sample_reports_selected_action_probability(self):
+        import random
+        selected = AdaptivePolicy(exploration_floor=0.2).sample(
+            "ctx",
+            [Candidate("a", 0.9), Candidate("b", 0.1)],
+            rng=random.Random(7),
+        )
+        self.assertIn(selected.action, ("a", "b"))
+        self.assertGreaterEqual(selected.probability, 0.1)
+        self.assertLessEqual(selected.probability, 1.0)
+
+    def test_policy_distribution_excludes_observational_peer_lift(self):
+        engine = AdaptiveDecisionEngine(
+            exploration=0, peer_weight=100, novelty_weight=0, cost_weight=0
+        )
+        engine.observe("ctx", "a", 0.9)
+        engine.observe("ctx", "b", 0.1)
+        distribution = AdaptivePolicy(engine, exploration_floor=0.2).distribution(
+            "ctx", [Candidate("a", 0.5), Candidate("b", 0.5)]
+        )
+        self.assertAlmostEqual(distribution[0].probability, distribution[1].probability)
 
 if __name__ == "__main__":
     unittest.main()
