@@ -42,6 +42,10 @@ class ChangeDetectionNovaraPolicy(NovaraPolicy):
 
     def __init__(self, arms: int, *, delta: float = 0.02,
                  threshold: float = 5.0, min_observations: int = 20) -> None:
+        if isinstance(arms, bool) or not isinstance(arms, int):
+            raise TypeError("arms must be an integer")
+        if arms < 1:
+            raise ValueError("arms must be positive")
         super().__init__(arms)
         for value, name, allow_zero in (
             (delta, "delta", True), (threshold, "threshold", False)
@@ -67,6 +71,10 @@ class ChangeDetectionNovaraPolicy(NovaraPolicy):
         self.step = 0
 
     def update(self, arm: int, reward: float) -> None:
+        if isinstance(arm, bool) or not isinstance(arm, int):
+            raise TypeError("arm must be an integer")
+        if not 0 <= arm < self.arms:
+            raise ValueError("arm is outside the configured action range")
         reward = self.engine._number(reward, "reward")
         self.step += 1
         alarm = self.detectors[arm].update(
