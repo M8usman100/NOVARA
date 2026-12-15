@@ -11,6 +11,12 @@ on:
         description: Rows per evaluation split
         required: true
         default: "500000"
+  pull_request:
+    branches: [main]
+    paths:
+      - "novara.py"
+      - "benchmarks/contextual_open_bandit.py"
+      - ".github/workflows/open-bandit-full.yml"
   push:
     branches: [main]
     paths:

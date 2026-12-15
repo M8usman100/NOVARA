@@ -2,6 +2,12 @@ name: Full benchmarks
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "benchmarks/runner.py"
+      - "novara.py"
+      - ".github/workflows/benchmark.yml"
   push:
     branches: [main]
     paths:
@@ -26,7 +32,7 @@ jobs:
       - name: Upload benchmark data
         uses: actions/upload-artifact@v4
         with:
-          name: novara-benchmark-results
+          name: novara-v2-synthetic-benchmark
           path: benchmark-results/
           if-no-files-found: error
           retention-days: 90

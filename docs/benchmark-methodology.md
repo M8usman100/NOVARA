@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This benchmark compares NOVARA, three one-component-at-a-time NOVARA ablations, and Random, Greedy, Epsilon-Greedy, and UCB1. It separates two development environments from six held-out configurations. Held-out scenarios are evaluated without changing policy weights or hyperparameters.
+This benchmark compares legacy deterministic NOVARA, stochastic NOVARA v2, three legacy NOVARA ablations, and Random, Greedy, Epsilon-Greedy, and UCB1. It separates two development environments from six held-out configurations. Held-out scenarios are evaluated without changing policy weights or hyperparameters.
 
 ## Previously reported development scenarios
 
@@ -21,7 +21,9 @@ This benchmark compares NOVARA, three one-component-at-a-time NOVARA ablations, 
 ## Controls and metrics
 
 - **Feedback:** each policy sees only the reward from the arm it selected. True expected rewards are held by the simulator and are not passed to policy objects.
-- **Prior:** NOVARA and its ablations receive the same constant prediction (0.5) for every arm. They do not receive hidden arm means.
+- **Prior:** both NOVARA versions and legacy ablations receive the same constant prediction (0.5) for every arm. They do not receive hidden arm means.
+- **NOVARA v2:** uses a 10% uniform probability floor across all arms and samples from the remaining 90% according to a stable softmax of the single-action engine scores. It excludes observational peer lift from stochastic ranking. The policy receives only selected-arm rewards, just like the other policies.
+- **Paired comparisons:** the runner reports matched-seed regret differences against both legacy NOVARA and NOVARA v2.
 - **Peer lift:** each observed feasible action is compared against the mean reward of the other observed feasible actions; the action itself is excluded from its peer baseline.
 - **Ablations:** `novara_no_exploration` sets exploration to zero; `novara_no_peer_lift` sets peer weight to zero; `novara_no_novelty` sets novelty weight to zero. All remaining defaults are unchanged.
 - **Hyperparameters:** all policy settings remain fixed across development and held-out scenarios. No tuning is performed on held-out results.
@@ -42,6 +44,6 @@ The runner writes `raw_results.csv`, `summary.csv`, and `paired_comparisons.csv`
 
 Lower cumulative pseudo-regret is better; higher cumulative reward is better. The six held-out scenarios test a broader but still synthetic set of conditions, including continuous and variance-mixture reward distributions. They do not establish generalization to real-world tasks. The 20-arm case is stationary; the rotating-best case is non-stationary.
 
-This remains a small simulator suite with Bernoulli and bounded Beta-family rewards, one epsilon value, standard UCB1, fixed NOVARA defaults, and normal-approximation intervals. It does not test correlated arms, delayed or missing feedback, adversarial rewards, cost-sensitive decisions, or formal regret guarantees. A separate initial replay pilot on real logged fashion clicks is documented in [open-bandit.md](open-bandit.md); that pilot is position-stratified and context-free, and is too small to rank policies. Multiple pairwise comparisons are exploratory and are not corrected for multiplicity. Ablations do not prove causal component effects.
+This remains a small simulator suite with Bernoulli and bounded Beta-family rewards, one epsilon value, standard UCB1, fixed NOVARA defaults, and normal-approximation intervals. NOVARA v2's support floor is a fixed heuristic and does not imply optimality or a formal regret guarantee. It does not test correlated arms, delayed or missing feedback, adversarial rewards, cost-sensitive decisions, or formal regret guarantees. A separate initial replay pilot on real logged fashion clicks is documented in [open-bandit.md](open-bandit.md); that pilot is position-stratified and context-free, and is too small to rank policies. Multiple pairwise comparisons are exploratory and are not corrected for multiplicity. Ablations do not prove causal component effects.
 
 The oracle knows expected rewards only to calculate regret. No policy receives this information. Reward observations are Bernoulli or Beta-distributed samples, while pseudo-regret uses expected rewards. Results must be reported with the exact commit, Python version, seed count, and horizon.

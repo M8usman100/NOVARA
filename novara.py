@@ -6,7 +6,8 @@ Peer-relative lift is observational and is not a causal-effect estimator.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite, log, sqrt
+from math import exp, isfinite, log, sqrt
+import random
 from numbers import Real
 from typing import Hashable, Iterable
 
@@ -234,3 +235,155 @@ class AdaptiveDecisionEngine:
             "sample_variance": variance,
             "prediction_bias": stats.prediction_bias,
         }
+
+
+
+@dataclass(frozen=True)
+class ActionProbability:
+    """A candidate's probability under NOVARA's stochastic policy."""
+
+    action: Hashable
+    probability: float
+    decision: Decision
+
+
+class AdaptivePolicy:
+    """Probability-producing policy layered over the online decision engine.
+
+    The uniform probability floor guarantees non-zero support for every
+    feasible candidate. Peer-relative lift is deliberately excluded from
+    this policy because observational peer comparisons are selection-biased.
+    """
+
+    def __init__(
+        self,
+        engine: AdaptiveDecisionEngine | None = None,
+        *,
+        exploration_floor: float = 0.1,
+        temperature: float = 0.1,
+    ) -> None:
+        self.engine = engine if engine is not None else AdaptiveDecisionEngine()
+        self.exploration_floor = self.engine._number(
+            exploration_floor, "exploration_floor"
+        )
+        self.temperature = self.engine._number(temperature, "temperature")
+        if not 0.0 <= self.exploration_floor <= 1.0:
+            raise ValueError("exploration_floor must be between 0 and 1.")
+        if self.temperature <= 0.0:
+            raise ValueError("temperature must be positive.")
+
+    def distribution(
+        self,
+        context: Hashable,
+        candidates: Iterable[Candidate],
+        *,
+        budget: float | None = None,
+    ) -> tuple[ActionProbability, ...]:
+        """Return a normalized probability for every feasible candidate."""
+        items = list(candidates)
+        if not items:
+            raise ValueError("At least one candidate is required.")
+        self.engine._hashable(context, "context")
+        if budget is not None:
+            budget = self.engine._number(budget, "budget")
+            if budget < 0:
+                raise ValueError("budget must be non-negative.")
+
+        seen: set[Hashable] = set()
+        for item in items:
+            if not isinstance(item, Candidate):
+                raise TypeError("Every candidate must be a Candidate instance.")
+            self.engine._hashable(item.action, "candidate action")
+            if item.action in seen:
+                raise ValueError("Candidate actions must be unique per decision.")
+            seen.add(item.action)
+            self.engine._number(item.predicted_reward, "predicted_reward")
+            cost = self.engine._number(item.cost, "cost")
+            if cost < 0:
+                raise ValueError("Candidate cost cannot be negative.")
+
+        items = [
+            item for item in items
+            if budget is None or float(item.cost) <= budget
+        ]
+        if not items:
+            raise ValueError("No candidate fits the supplied budget.")
+
+        # Score all candidates in one pass. Peer lift is excluded because it
+        # is observational and can amplify exposure bias.
+        total_trials = self.engine._context_trials.get(context, 0)
+        decisions: list[Decision] = []
+        for item in items:
+            stats = self.engine._stats.get((context, item.action))
+            count = stats.count if stats is not None else 0
+            bias = stats.prediction_bias if stats is not None else 0.0
+            calibrated = float(item.predicted_reward) + bias
+            explore = self.engine.exploration * sqrt(
+                log(1 + total_trials) / (1 + count)
+            )
+            novelty = 1.0 / sqrt(1 + count)
+            penalty = self.engine.cost_weight * float(item.cost)
+            score = (
+                calibrated + explore
+                + self.engine.novelty_weight * novelty - penalty
+            )
+            if not all(isfinite(value) for value in (
+                calibrated, explore, novelty, penalty, score
+            )):
+                raise ValueError(
+                    "Candidate values produce a non-finite policy score."
+                )
+            decisions.append(Decision(
+                action=item.action,
+                score=score,
+                predicted_reward=calibrated,
+                exploration=explore,
+                peer_lift=0.0,
+                novelty=novelty,
+                cost_penalty=penalty,
+            ))
+
+        maximum = max(item.score for item in decisions)
+        weights = [
+            exp((item.score - maximum) / self.temperature)
+            for item in decisions
+        ]
+        total = sum(weights)
+        if not isfinite(total) or total <= 0.0:
+            raise ValueError("Candidate scores cannot form a valid distribution.")
+
+        count = len(items)
+        floor = self.exploration_floor / count
+        probabilities = [
+            floor + (1.0 - self.exploration_floor) * weight / total
+            for weight in weights
+        ]
+        # Normalize once more to remove floating-point accumulation drift.
+        probability_total = sum(probabilities)
+        return tuple(
+            ActionProbability(
+                action=item.action,
+                probability=probability / probability_total,
+                decision=decision,
+            )
+            for item, decision, probability in zip(items, decisions, probabilities)
+        )
+
+    def sample(
+        self,
+        context: Hashable,
+        candidates: Iterable[Candidate],
+        *,
+        budget: float | None = None,
+        rng: random.Random | None = None,
+    ) -> ActionProbability:
+        """Sample one action and return its exact selection probability."""
+        distribution = self.distribution(context, candidates, budget=budget)
+        source = rng if rng is not None else random
+        draw = source.random()
+        cumulative = 0.0
+        for item in distribution:
+            cumulative += item.probability
+            if draw < cumulative:
+                return item
+        return distribution[-1]
