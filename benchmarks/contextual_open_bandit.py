@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, TextIO
 
-from novara import AdaptiveDecisionEngine, Candidate
+from novara import AdaptiveDecisionEngine, AdaptivePolicy, Candidate
 
 USER_FIELDS = tuple(f"user_feature_{i}" for i in range(4))
 AFFINITY_PREFIX = "user-item_affinity_"
@@ -526,18 +526,25 @@ def evaluate_stream(
         for name in ("random", "contextual_greedy", "contextual_epsilon_greedy", "contextual_novara")
     }
     prepared_items = model.prepare_items(item_context)
+    adaptive_policy = AdaptivePolicy(engine, exploration_floor=0.1)
     rows = 0
     for row in event_stream(archive, behavior, skip=skip, limit=limit, n_actions=n_actions):
         action, position, reward, logging_probability = validate_event(row, n_actions)
         q_values = model.score_all(row, position, item_context, prepared_items)
         greedy_action = max(range(n_actions), key=q_values.__getitem__)
-        novara_action = engine.choose(
-            position,
-            (
-                Candidate(action=index, predicted_reward=q_values[index])
-                for index in range(n_actions)
-            ),
-        ).action
+        candidates = [
+            Candidate(action=index, predicted_reward=q_values[index])
+            for index in range(n_actions)
+        ]
+        novara_distribution = adaptive_policy.distribution(position, candidates)
+        novara_probabilities = {
+            item.action: item.probability for item in novara_distribution
+        }
+        novara_probability = novara_probabilities[action]
+        novara_q = math.fsum(
+            item.probability * q_values[item.action]
+            for item in novara_distribution
+        )
         mean_q = statistics.fmean(q_values)
         q_logged = q_values[action]
 
@@ -551,10 +558,7 @@ def evaluate_stream(
                 epsilon / n_actions + (1.0 - epsilon if action == greedy_action else 0.0),
                 epsilon * mean_q + (1.0 - epsilon) * q_values[greedy_action],
             ),
-            "contextual_novara": (
-                1.0 if action == novara_action else 0.0,
-                q_values[novara_action],
-            ),
+            "contextual_novara": (novara_probability, novara_q),
         }
         for name, (target_probability, q_policy) in probabilities.items():
             policies[name].add(
