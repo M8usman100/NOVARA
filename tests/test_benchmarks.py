@@ -13,6 +13,7 @@ from benchmarks.runner import (
     MixtureBetaScenario,
     make_scenarios,
     NovaraPolicy,
+    DiscountedNovaraPolicy,
     paired_comparisons,
     run_benchmarks,
     run_trial,
@@ -80,6 +81,26 @@ class BenchmarkTests(unittest.TestCase):
                     (engine.exploration, engine.peer_weight, engine.novelty_weight),
                     weights,
                 )
+
+
+    def test_discounted_policy_decays_old_observations(self):
+        policy = DiscountedNovaraPolicy(2, gamma=0.5)
+        policy.update(0, 1.0)
+        policy.update(1, 0.0)
+        self.assertEqual(policy.counts, [0.5, 1.0])
+        self.assertEqual(policy.reward_sums, [0.5, 0.0])
+
+    def test_discounted_policy_rejects_invalid_parameters(self):
+        with self.assertRaises(ValueError):
+            DiscountedNovaraPolicy(2, gamma=1.0)
+        with self.assertRaises(ValueError):
+            DiscountedNovaraPolicy(2, peer_weight=-0.1)
+
+    def test_discounted_policy_trial_is_reproducible(self):
+        scenario = make_scenarios(100)[4]
+        first = run_trial(scenario, "novara_discounted_099", seed=31)
+        second = run_trial(scenario, "novara_discounted_099", seed=31)
+        self.assertEqual(first, second)
 
     def test_trial_is_reproducible(self):
         scenario = make_scenarios(100)[1]
