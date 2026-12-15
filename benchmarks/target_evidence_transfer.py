@@ -15,6 +15,7 @@ import random
 import statistics
 from dataclasses import dataclass
 from pathlib import Path
+from numbers import Real
 from typing import Hashable, Iterable, Mapping
 
 from novara import AdaptiveDecisionEngine, Candidate, Decision
@@ -93,9 +94,12 @@ class TargetEvidenceTransferPolicy:
 
     @staticmethod
     def _finite(value: float, name: str) -> float:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        if isinstance(value, bool) or not isinstance(value, Real):
             raise TypeError(f"{name} must be a real number")
-        result = float(value)
+        try:
+            result = float(value)
+        except (OverflowError, TypeError, ValueError) as exc:
+            raise ValueError(f"{name} must be finite") from exc
         if not math.isfinite(result):
             raise ValueError(f"{name} must be finite")
         return result
@@ -178,6 +182,10 @@ class TargetEvidenceTransferPolicy:
             if not isinstance(item, Candidate):
                 raise TypeError("Every candidate must be a Candidate instance")
             self._hashable(item.action, "candidate action")
+            self._finite(item.predicted_reward, "predicted_reward")
+            cost = self._finite(item.cost, "cost")
+            if cost < 0.0:
+                raise ValueError("Candidate cost cannot be negative")
             if item.action in seen:
                 raise ValueError("Candidate actions must be unique per decision")
             seen.add(item.action)
