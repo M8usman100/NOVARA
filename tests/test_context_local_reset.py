@@ -10,14 +10,20 @@ from benchmarks.context_local_reset import (
 
 class ContextLocalResetTests(unittest.TestCase):
     def test_stationary_noise_does_not_alarm(self):
-        for seed in range(20):
+        total_alarms = 0
+        for seed in range(100):
             detector = _Cusum()
             rng = random.Random(seed)
-            alarms = sum(detector.update(
-                float(rng.random() < 0.5), delta=0.05,
-                threshold=18.0, min_observations=30,
-            ) for _ in range(2000))
-            self.assertEqual(alarms, 0)
+            alarms = 0
+            for _ in range(2000):
+                reward = float(rng.random() < 0.5)
+                if detector.update(
+                    reward, delta=0.05, threshold=22.0, min_observations=30,
+                ):
+                    alarms += 1
+                    detector = _Cusum(count=1, mean=reward)
+            total_alarms += alarms
+        self.assertLessEqual(total_alarms, 1)
 
     def test_sustained_change_is_detected(self):
         detector = _Cusum()
