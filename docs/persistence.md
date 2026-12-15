@@ -63,6 +63,7 @@ caller-supplied estimate. To preserve prediction-bias learning after feedback
 replay, pass the original estimate explicitly to `record_decision()`:
 
 ```python
+candidates = list(candidates)  # Preserve the selected candidate for correlation.
 decision = engine.choose("level-1", candidates)
 original_prediction = next(
     item.predicted_reward for item in candidates
