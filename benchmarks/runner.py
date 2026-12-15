@@ -228,7 +228,7 @@ class NovaraV2Policy(Policy):
         self.arms = arms
         self.rng = rng
         self.engine = AdaptiveDecisionEngine()
-        self.policy = AdaptivePolicy(self.engine, exploration_floor=0.1)
+        self.policy = AdaptivePolicy(self.engine, exploration_floor=0.1, temperature=0.1)
         self.context = "benchmark"
         self.last_prediction = 0.5
 
