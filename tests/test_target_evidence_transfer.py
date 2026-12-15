@@ -81,6 +81,16 @@ class TargetEvidenceTransferTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy.update("target", 0, 1.1)
 
+    def test_candidate_validation_is_preserved_when_transfer_is_active(self):
+        policy = TargetEvidenceTransferPolicy(self.groups, target_contexts=("target",))
+        self.train(policy, "d1", 1)
+        self.train(policy, "d2", 1)
+        self.train(policy, "target", 1)
+        with self.assertRaises(ValueError):
+            policy.choose("target", [Candidate(0, float("nan")), Candidate(1, .5)])
+        with self.assertRaises(ValueError):
+            policy.choose("target", [Candidate(0, .5, -1), Candidate(1, .5)])
+
     def test_unknown_context_rejected(self):
         policy = TargetEvidenceTransferPolicy(self.groups, target_contexts=("target",))
         with self.assertRaises(KeyError):
