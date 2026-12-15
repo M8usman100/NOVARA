@@ -36,7 +36,8 @@ print(engine.report("level-1", "red"))
   serialized Python objects during recovery.
 - Reward and optional prediction values must be finite real numbers.
 - Every append is one SQLite transaction. Each operation owns its connection;
-  WAL mode and a configurable busy timeout support concurrent local writers.
+  WAL mode, foreign-key enforcement, and a configurable busy timeout support
+  local concurrent writers and referential integrity.
 - The append-only event log is replayed in ID order. `load_engine` requires an
   empty engine and returns the supplied engine or a new default engine.
 - Engine hyperparameters are not stored. Recreate the engine with the same
@@ -44,11 +45,10 @@ print(engine.report("level-1", "red"))
 - Schema version is tracked with SQLite `user_version`; databases from a newer
   unsupported version are rejected rather than silently modified.
 
-This first persistence layer stores observed feedback, not pending decisions,
-random-generator state, policy configuration, or application-specific delayed
-feedback identifiers. It does not make the in-memory engine itself thread-safe.
-Applications should persist an observation only after its reward is known.
-
+The store persists both observed feedback and pending decision records. It does
+not persist random-generator state, policy configuration, or the calling
+application's timeout, cancellation, and retry policy. It does not make the
+in-memory engine itself thread-safe.
 
 ## Delayed feedback
 
