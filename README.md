@@ -107,5 +107,7 @@ and per-operation connections. For safety, stored context/action keys are limite
 to `None`, booleans, integers, finite floats, and strings; arbitrary objects are
 never pickled. Engine hyperparameters must be supplied again during recovery.
 
-See [SQLite persistence documentation](docs/persistence.md) for the API and
-storage limitations. This adapter does not make the core engine thread-safe.
+Selected decisions can also be assigned unique IDs and receive delayed rewards
+exactly once, even when feedback arrives out of order. Schema v1 databases are
+migrated to v2 without losing observations. See [SQLite persistence documentation](docs/persistence.md)
+for the API and storage limitations. This adapter does not make the core engine thread-safe.
