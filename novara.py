@@ -267,8 +267,8 @@ class AdaptivePolicy:
             exploration_floor, "exploration_floor"
         )
         self.temperature = self.engine._number(temperature, "temperature")
-        if not 0.0 <= self.exploration_floor <= 1.0:
-            raise ValueError("exploration_floor must be between 0 and 1.")
+        if not 0.0 < self.exploration_floor <= 1.0:
+            raise ValueError("exploration_floor must be greater than 0 and at most 1.")
         if self.temperature <= 0.0:
             raise ValueError("temperature must be positive.")
 
