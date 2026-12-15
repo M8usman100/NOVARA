@@ -194,6 +194,7 @@ class NovaraTests(unittest.TestCase):
             {"temperature": float("inf")},
             {"exploration_floor": -0.1},
             {"exploration_floor": 0},
+            {"exploration_floor": 1e-300},
             {"exploration_floor": 1.1},
         ):
             with self.subTest(kwargs=kwargs):
