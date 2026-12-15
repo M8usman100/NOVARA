@@ -1,0 +1,305 @@
+"""Optional SQLite event storage for NOVARA."""
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+from typing import Hashable
+
+from novara import AdaptiveDecisionEngine, Decision
+
+_SCHEMA_VERSION = 2
+
+
+def _encode_key(value: Hashable, name: str) -> str:
+    try:
+        hash(value)
+    except TypeError as exc:
+        raise TypeError(f"{name} must be hashable.") from exc
+    if value is None:
+        tagged = {"type": "none"}
+    elif isinstance(value, bool):
+        tagged = {"type": "bool", "value": value}
+    elif isinstance(value, int):
+        tagged = {"type": "int", "value": str(value)}
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{name} must be finite.")
+        tagged = {"type": "float", "value": value}
+    elif isinstance(value, str):
+        tagged = {"type": "str", "value": value}
+    else:
+        raise TypeError(f"{name} must be None, bool, int, finite float, or str.")
+    return json.dumps(tagged, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def _decode_key(payload: str) -> Hashable:
+    tagged = json.loads(payload)
+    if not isinstance(tagged, dict):
+        raise ValueError("Stored key must be a tagged object.")
+    kind = tagged.get("type")
+    if kind == "none":
+        return None
+    if kind == "bool" and isinstance(tagged.get("value"), bool):
+        return tagged["value"]
+    if kind == "int":
+        return int(tagged["value"])
+    if kind == "float":
+        value = float(tagged["value"])
+        if math.isfinite(value):
+            return value
+        raise ValueError("Stored key contains a non-finite float.")
+    if kind == "str" and isinstance(tagged.get("value"), str):
+        return tagged["value"]
+    raise ValueError(f"Unsupported or malformed stored key type: {kind!r}.")
+
+
+class SQLiteExperienceStore:
+    """SQLite event log with exactly-once delayed-feedback association."""
+
+    def __init__(self, path: str | Path, *, timeout: float = 5.0) -> None:
+        self.path = str(path)
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be a positive finite number.")
+        self.timeout = float(timeout)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.path, timeout=self.timeout)
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute(f"PRAGMA busy_timeout = {int(self.timeout * 1000)}")
+        return connection
+
+    @staticmethod
+    def _create_observations(connection: sqlite3.Connection) -> None:
+        connection.execute("""
+            CREATE TABLE observations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                context_json TEXT NOT NULL,
+                action_json TEXT NOT NULL,
+                reward REAL NOT NULL,
+                predicted_reward REAL,
+                created_at REAL NOT NULL
+            )
+        """)
+
+    @staticmethod
+    def _create_decisions(connection: sqlite3.Connection) -> None:
+        connection.execute("""
+            CREATE TABLE decisions (
+                decision_id TEXT PRIMARY KEY,
+                context_json TEXT NOT NULL,
+                action_json TEXT NOT NULL,
+                predicted_reward REAL NOT NULL,
+                selected_at REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'observed')),
+                reward REAL,
+                observation_id INTEGER UNIQUE,
+                FOREIGN KEY (observation_id) REFERENCES observations(id)
+            )
+        """)
+        connection.execute(
+            "CREATE INDEX decisions_status_selected ON decisions(status, selected_at)"
+        )
+
+    def _initialize(self) -> None:
+        connection = self._connect()
+        try:
+            connection.execute("PRAGMA journal_mode = WAL")
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version > _SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"Database schema {version} is newer than supported schema {_SCHEMA_VERSION}."
+                )
+            if version == 0:
+                with connection:
+                    self._create_observations(connection)
+                    self._create_decisions(connection)
+                    connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+            elif version == 1:
+                with connection:
+                    self._create_decisions(connection)
+                    connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+
+            tables = {row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )}
+            if not {"observations", "decisions"}.issubset(tables):
+                raise RuntimeError("Database is missing required NOVARA tables.")
+            observation_columns = {row[1] for row in connection.execute(
+                "PRAGMA table_info(observations)"
+            )}
+            decision_columns = {row[1] for row in connection.execute(
+                "PRAGMA table_info(decisions)"
+            )}
+            if not {"id", "context_json", "action_json", "reward",
+                    "predicted_reward", "created_at"}.issubset(observation_columns):
+                raise RuntimeError("Database observations table has an incompatible schema.")
+            if not {"decision_id", "context_json", "action_json", "predicted_reward",
+                    "selected_at", "status", "reward", "observation_id"}.issubset(decision_columns):
+                raise RuntimeError("Database decisions table has an incompatible schema.")
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _validate_replayable(
+        connection: sqlite3.Connection,
+        context_json: str,
+        action_json: str,
+        reward: float,
+        predicted_reward: float | None,
+    ) -> None:
+        """Replay only the target pair to validate the next append in bounded memory."""
+        engine = AdaptiveDecisionEngine()
+        context, action = _decode_key(context_json), _decode_key(action_json)
+        rows = connection.execute("""
+            SELECT reward, predicted_reward FROM observations
+            WHERE context_json = ? AND action_json = ? ORDER BY id
+        """, (context_json, action_json))
+        for old_reward, old_prediction in rows:
+            engine.observe(context, action, old_reward, predicted_reward=old_prediction)
+        engine.observe(context, action, reward, predicted_reward=predicted_reward)
+
+    def append(
+        self, context: Hashable, action: Hashable, reward: float,
+        *, predicted_reward: float | None = None,
+    ) -> int:
+        context_json = _encode_key(context, "context")
+        action_json = _encode_key(action, "action")
+        reward = AdaptiveDecisionEngine._number(reward, "reward")
+        if predicted_reward is not None:
+            predicted_reward = AdaptiveDecisionEngine._number(predicted_reward, "predicted_reward")
+            if not math.isfinite(reward - predicted_reward):
+                raise ValueError("Prediction error must be finite.")
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            self._validate_replayable(
+                connection, context_json, action_json, reward, predicted_reward
+            )
+            cursor = connection.execute("""
+                INSERT INTO observations
+                    (context_json, action_json, reward, predicted_reward, created_at)
+                VALUES (?, ?, ?, ?, ?)
+            """, (context_json, action_json, reward, predicted_reward, time.time()))
+            connection.commit()
+            return int(cursor.lastrowid)
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def record_decision(self, context: Hashable, decision: Decision) -> str:
+        if not isinstance(decision, Decision):
+            raise TypeError("decision must be a NOVARA Decision.")
+        context_json = _encode_key(context, "context")
+        action_json = _encode_key(decision.action, "action")
+        predicted_reward = AdaptiveDecisionEngine._number(
+            decision.predicted_reward, "predicted_reward"
+        )
+        decision_id = str(uuid.uuid4())
+        connection = self._connect()
+        try:
+            with connection:
+                connection.execute("""
+                    INSERT INTO decisions
+                        (decision_id, context_json, action_json, predicted_reward, selected_at)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (decision_id, context_json, action_json, predicted_reward, time.time()))
+        finally:
+            connection.close()
+        return decision_id
+
+    def record_feedback(self, decision_id: str, reward: float) -> int:
+        if not isinstance(decision_id, str) or not decision_id:
+            raise ValueError("decision_id must be a non-empty string.")
+        reward = AdaptiveDecisionEngine._number(reward, "reward")
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("""
+                SELECT context_json, action_json, predicted_reward, status
+                FROM decisions WHERE decision_id = ?
+            """, (decision_id,)).fetchone()
+            if row is None:
+                raise KeyError(f"Unknown decision_id: {decision_id}")
+            context_json, action_json, predicted_reward, status = row
+            if status != "pending":
+                raise ValueError(f"Decision {decision_id} has already received feedback.")
+            self._validate_replayable(
+                connection, context_json, action_json, reward, predicted_reward
+            )
+            cursor = connection.execute("""
+                INSERT INTO observations
+                    (context_json, action_json, reward, predicted_reward, created_at)
+                VALUES (?, ?, ?, ?, ?)
+            """, (context_json, action_json, reward, predicted_reward, time.time()))
+            observation_id = int(cursor.lastrowid)
+            updated = connection.execute("""
+                UPDATE decisions SET status = 'observed', reward = ?, observation_id = ?
+                WHERE decision_id = ? AND status = 'pending'
+            """, (reward, observation_id, decision_id))
+            if updated.rowcount != 1:
+                raise RuntimeError("Decision feedback state changed unexpectedly.")
+            connection.commit()
+            return observation_id
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def pending_decisions(self, *, limit: int = 100) -> list[dict[str, object]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit must be a positive integer.")
+        connection = self._connect()
+        try:
+            rows = connection.execute("""
+                SELECT decision_id, context_json, action_json, predicted_reward, selected_at
+                FROM decisions WHERE status = 'pending'
+                ORDER BY selected_at, decision_id LIMIT ?
+            """, (limit,)).fetchall()
+        finally:
+            connection.close()
+        return [{
+            "decision_id": decision_id,
+            "context": _decode_key(context_json),
+            "action": _decode_key(action_json),
+            "predicted_reward": predicted_reward,
+            "selected_at": selected_at,
+        } for decision_id, context_json, action_json, predicted_reward, selected_at in rows]
+
+    def count(self) -> int:
+        connection = self._connect()
+        try:
+            return int(connection.execute("SELECT COUNT(*) FROM observations").fetchone()[0])
+        finally:
+            connection.close()
+
+    def load_engine(
+        self, *, engine: AdaptiveDecisionEngine | None = None
+    ) -> AdaptiveDecisionEngine:
+        result = engine if engine is not None else AdaptiveDecisionEngine()
+        if result._stats or result._context_trials:
+            raise ValueError("load_engine requires an engine with empty history.")
+        connection = self._connect()
+        try:
+            cursor = connection.execute("""
+                SELECT context_json, action_json, reward, predicted_reward
+                FROM observations ORDER BY id
+            """)
+            for context_json, action_json, reward, predicted_reward in cursor:
+                result.observe(
+                    _decode_key(context_json), _decode_key(action_json), reward,
+                    predicted_reward=predicted_reward,
+                )
+        finally:
+            connection.close()
+        return result
