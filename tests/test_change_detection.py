@@ -41,6 +41,10 @@ class ChangeDetectionTests(unittest.TestCase):
             ChangeDetectionNovaraPolicy(3, threshold=0)
         with self.assertRaises(ValueError):
             ChangeDetectionNovaraPolicy(3, min_observations=1)
+        with self.assertRaises(TypeError):
+            ChangeDetectionNovaraPolicy(3, delta=True)
+        with self.assertRaises(TypeError):
+            ChangeDetectionNovaraPolicy(3, min_observations=2.5)
 
     def test_experiment_trial_is_reproducible(self):
         scenario = make_scenarios(100)[3]
