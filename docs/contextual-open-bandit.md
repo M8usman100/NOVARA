@@ -21,7 +21,7 @@ The contextual reward model shares weights across users and items. It uses categ
 
 The NOVARA v2 evaluation uses a probability-producing policy over the learned per-position action statistics. It combines the engine's calibrated prediction, uncertainty bonus, novelty, and cost penalty through a numerically stable softmax, then mixes in a strictly positive uniform exploration floor (10% by default). The constructor rejects a zero floor because it would invalidate the non-zero-support guarantee. The probability floor is important for off-policy support; it does not by itself guarantee low-variance estimates when the logging policy assigns tiny propensities.
 
-The stochastic policy deliberately excludes peer-relative lift. Peer lift is an observational comparison that can amplify exposure and selection bias. The legacy deterministic `choose()` API remains available for compatibility. Use `AdaptivePolicy.distribution()` when exact action probabilities are required, and `AdaptivePolicy.sample()` when selecting an action online; the returned result includes the selected action's probability.
+The stochastic policy uses the same score components as the legacy engine, including peer-relative lift, before converting scores into probabilities. Peer lift is observational and can amplify exposure and selection bias; it is not a causal-effect estimate, so results must be evaluated for sensitivity to this component. The legacy deterministic `choose()` API remains available for compatibility. Use `AdaptivePolicy.distribution()` when exact action probabilities are required, and `AdaptivePolicy.sample()` when selecting an action online; the returned result includes the selected action's probability.
 
 ## OPE definitions
 
