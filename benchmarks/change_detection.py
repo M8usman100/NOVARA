@@ -55,10 +55,10 @@ class ChangeDetectionNovaraPolicy(NovaraPolicy):
             if not math.isfinite(numeric) or (numeric < 0 if allow_zero else numeric <= 0):
                 qualifier = "non-negative" if allow_zero else "positive"
                 raise ValueError(f"{name} must be finite and {qualifier}")
-        if (isinstance(min_observations, bool)
-                or not isinstance(min_observations, int)
-                or min_observations < 2):
-            raise ValueError("min_observations must be an integer >= 2")
+        if isinstance(min_observations, bool) or not isinstance(min_observations, int):
+            raise TypeError("min_observations must be an integer")
+        if min_observations < 2:
+            raise ValueError("min_observations must be >= 2")
         self.delta = float(delta)
         self.threshold = float(threshold)
         self.min_observations = min_observations
