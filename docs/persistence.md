@@ -48,3 +48,34 @@ This first persistence layer stores observed feedback, not pending decisions,
 random-generator state, policy configuration, or application-specific delayed
 feedback identifiers. It does not make the in-memory engine itself thread-safe.
 Applications should persist an observation only after its reward is known.
+
+
+## Delayed feedback
+
+A decision can be persisted before its reward is known. Pass the selected
+`Decision` returned by `AdaptiveDecisionEngine.choose()` to
+`record_decision()`; the returned UUID is the correlation ID to retain with the
+application's request, game round, job, or transaction.
+
+```python
+decision = engine.choose("level-1", candidates)
+decision_id = store.record_decision("level-1", decision)
+
+# Later, including after process restart:
+store.record_feedback(decision_id, reward=0.82)
+```
+
+`record_feedback` atomically inserts the observation and marks the decision as
+observed. Unknown IDs are rejected, and duplicate feedback is rejected rather
+than counted twice. Pending decisions can be inspected with
+`pending_decisions()`. Feedback may arrive in any order; each reward is joined
+to its original context, action, and predicted reward by the decision ID.
+
+The store does not expire pending decisions automatically. The calling
+application owns timeout, cancellation, and retry policy. The decision ID must
+be persisted alongside the external operation so it can be supplied when the
+reward arrives. Manual `append()` remains available for observations that are
+not associated with a recorded decision.
+
+Schema version 1 databases are migrated transactionally to version 2 without
+discarding existing observations.
