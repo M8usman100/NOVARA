@@ -34,11 +34,15 @@ print(metrics["learning"])
 - `choose` and `observe` latency is measured around the actual wrapped method
   call using a monotonic high-resolution clock. Mean and maximum cover all calls;
   p95 uses the retained latency window.
-- Failed calls are re-raised unchanged and counted. Health is `degraded` after
-  any failed operation; it is a cumulative indicator, not an uptime/SLA claim.
+- Failed engine calls are re-raised unchanged and counted. Health is
+  `degraded` after any failed operation; it is a cumulative indicator, not an
+  uptime/SLA claim.
 - `report()` returns a snapshot and does not change the engine or metrics.
 
 History is bounded by `history_limit` (default 1,000). Aggregate counters are
-cumulative for the lifetime of the monitor. Restart persistence is provided
-separately by the optional SQLite adapter. The monitor is not thread-safe and
-does not measure application/network/action-execution latency.
+cumulative for the lifetime of the monitor. All monitoring history, latency
+samples, and aggregates are in memory only and are lost when the process exits.
+The separate SQLite experience store persists decisions and observed rewards;
+it does not persist these monitoring aggregates or latency samples. The monitor
+is not thread-safe and does not measure application/network/action-execution
+latency.
