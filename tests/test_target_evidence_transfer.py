@@ -44,11 +44,15 @@ class TargetEvidenceTransferTests(unittest.TestCase):
         policy = TargetEvidenceTransferPolicy(self.groups, target_contexts=("target",))
         self.train(policy, "d1", 1)
         self.train(policy, "d2", 1)
-        self.train(policy, "target", 1, count=40)
+        for i in range(80):
+            policy.update("d1", i % 2, 0.4 if i % 2 == 0 else 0.6)
+            policy.update("d2", i % 2, 0.4 if i % 2 == 0 else 0.6)
+            policy.update("target", i % 2, 0.2 if i % 2 == 0 else 0.8)
         first = policy._transfer_means("target", [0, 1])
-        self.train(policy, "target", 1, count=200)
+        for i in range(400):
+            policy.update("target", i % 2, 0.2 if i % 2 == 0 else 0.8)
         later = policy._transfer_means("target", [0, 1])
-        self.assertGreater(first[1] - .5, later[1] - .5)
+        self.assertGreater(first[1] - 0.8, later[1] - 0.8)
 
     def test_opposing_donors_block_transfer(self):
         policy = TargetEvidenceTransferPolicy(self.groups, target_contexts=("target",))
