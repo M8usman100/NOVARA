@@ -31,6 +31,39 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertAlmostEqual(engine.report("level-1", "red")["prediction_bias"], 0.1)
         self.assertEqual(engine.report("level-1", "blue")["count"], 1)
 
+    def test_record_decision_uses_original_prediction_for_feedback_replay(self):
+        engine = AdaptiveDecisionEngine(
+            exploration=0.0, peer_weight=0.0, novelty_weight=0.0, cost_weight=0.0
+        )
+        engine.observe("ctx", "a", 0.8, predicted_reward=0.4)
+        candidate = Candidate("a", predicted_reward=0.5)
+        decision = engine.choose("ctx", [candidate])
+        self.assertAlmostEqual(decision.predicted_reward, 0.9)
+
+        decision_id = self.store.record_decision(
+            "ctx", decision, predicted_reward=candidate.predicted_reward
+        )
+        pending = self.store.pending_decisions()
+        self.assertEqual(pending[0]["decision_id"], decision_id)
+        self.assertEqual(pending[0]["predicted_reward"], 0.5)
+
+        self.store.record_feedback(decision_id, reward=0.7)
+        replayed = self.store.load_engine()
+        expected = AdaptiveDecisionEngine()
+        expected.observe("ctx", "a", 0.8, predicted_reward=0.4)
+        expected.observe("ctx", "a", 0.7, predicted_reward=0.5)
+        self.assertAlmostEqual(
+            replayed.report("ctx", "a")["prediction_bias"],
+            expected.report("ctx", "a")["prediction_bias"],
+        )
+
+    def test_record_decision_rejects_invalid_original_prediction(self):
+        decision = self._decision("ctx", "a")
+        for value in (True, float("nan"), float("inf")):
+            with self.subTest(value=value):
+                with self.assertRaises((TypeError, ValueError)):
+                    self.store.record_decision("ctx", decision, predicted_reward=value)
+
     def test_rejects_append_that_would_make_replay_overflow(self):
         self.store.append("ctx", "action", 1e308)
         with self.assertRaisesRegex(ValueError, "overflow"):
@@ -93,12 +126,14 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
 
     def test_concurrent_writers_keep_all_events(self):
         errors = []
+
         def write(worker):
             try:
                 for index in range(20):
                     self.store.append(f"ctx-{worker}", f"action-{index}", float(index))
             except Exception as exc:
                 errors.append(exc)
+
         threads = [threading.Thread(target=write, args=(i,)) for i in range(4)]
         for thread in threads:
             thread.start()
