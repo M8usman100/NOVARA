@@ -12,6 +12,7 @@ import math
 import random
 import statistics
 from dataclasses import dataclass
+from numbers import Real
 from pathlib import Path
 
 from benchmarks.runner import Scenario, make_scenarios, NovaraPolicy
@@ -42,21 +43,26 @@ class ChangeDetectionNovaraPolicy(NovaraPolicy):
     def __init__(self, arms: int, *, delta: float = 0.02,
                  threshold: float = 5.0, min_observations: int = 20) -> None:
         super().__init__(arms)
-        if not math.isfinite(delta) or delta < 0:
-            raise ValueError("delta must be finite and non-negative")
-        if not math.isfinite(threshold) or threshold <= 0:
-            raise ValueError("threshold must be finite and positive")
-        if isinstance(min_observations, bool) or min_observations < 2:
+        for value, name, allow_zero in (
+            (delta, "delta", True), (threshold, "threshold", False)
+        ):
+            if isinstance(value, bool) or not isinstance(value, Real):
+                raise TypeError(f"{name} must be a real number")
+            if not math.isfinite(value) or (value < 0 if allow_zero else value <= 0):
+                qualifier = "non-negative" if allow_zero else "positive"
+                raise ValueError(f"{name} must be finite and {qualifier}")
+        if (isinstance(min_observations, bool)
+                or not isinstance(min_observations, int)
+                or min_observations < 2):
             raise ValueError("min_observations must be an integer >= 2")
-        self.delta = delta
-        self.threshold = threshold
+        self.delta = float(delta)
+        self.threshold = float(threshold)
         self.min_observations = min_observations
         self.detectors = [_ArmDetector() for _ in range(arms)]
         self.detection_steps: list[int] = []
         self.step = 0
 
     def update(self, arm: int, reward: float) -> None:
-        super().update(arm, reward)
         self.step += 1
         alarm = self.detectors[arm].update(
             reward,
@@ -66,10 +72,17 @@ class ChangeDetectionNovaraPolicy(NovaraPolicy):
         )
         if alarm:
             self.detection_steps.append(self.step)
-            # Reset all learned action statistics after a detected global shift.
+            # Reset learned action statistics, then retain the triggering sample.
             from novara import AdaptiveDecisionEngine
             self.engine = AdaptiveDecisionEngine()
             self.detectors = [_ArmDetector() for _ in range(self.arms)]
+            self.detectors[arm].update(
+                reward,
+                delta=self.delta,
+                threshold=self.threshold,
+                min_observations=self.min_observations,
+            )
+        super().update(arm, reward)
 
 
 def run_trial(scenario: Scenario, policy_name: str, seed: int,
@@ -109,8 +122,10 @@ def run_trial(scenario: Scenario, policy_name: str, seed: int,
 
 
 def run_benchmarks(seeds: int, horizon: int, output: Path) -> list[dict]:
-    if seeds < 2 or horizon < 1:
-        raise ValueError("seeds must be >= 2 and horizon must be positive")
+    if isinstance(seeds, bool) or not isinstance(seeds, int) or seeds < 2:
+        raise ValueError("seeds must be an integer >= 2")
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
     rows = []
     for scenario in make_scenarios(horizon):
         for seed in range(seeds):
