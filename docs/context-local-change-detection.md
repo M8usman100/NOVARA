@@ -12,7 +12,7 @@ action in the `returning` context.
 - One existing `AdaptiveDecisionEngine` stores context/action observations.
 - A two-sided, fixed-threshold CUSUM detector is maintained independently for
   each observed (context, action) pair.
-- Parameters are fixed before evaluation: delta=0.05, threshold=18,
+- Parameters are fixed before evaluation: delta=0.05, threshold=22,
   minimum observations=30.
 - On alarm, only that context/action's learned statistics and detector state
   are reset. The triggering reward is retained as the first new observation.
