@@ -176,5 +176,27 @@ class NovaraTests(unittest.TestCase):
         )
         self.assertAlmostEqual(distribution[0].probability, distribution[1].probability)
 
+
+    def test_policy_distribution_filters_budget_infeasible_actions(self):
+        distribution = AdaptivePolicy().distribution(
+            "ctx",
+            [Candidate("over-budget", 1.0, cost=3), Candidate("affordable", 0.2, cost=1)],
+            budget=1,
+        )
+        self.assertEqual(len(distribution), 1)
+        self.assertEqual(distribution[0].action, "affordable")
+        self.assertEqual(distribution[0].probability, 1.0)
+
+    def test_policy_rejects_invalid_temperature_and_exploration_floor(self):
+        for kwargs in (
+            {"temperature": 0},
+            {"temperature": float("inf")},
+            {"exploration_floor": -0.1},
+            {"exploration_floor": 1.1},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    AdaptivePolicy(**kwargs)
+
 if __name__ == "__main__":
     unittest.main()
