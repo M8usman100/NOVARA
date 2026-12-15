@@ -309,9 +309,16 @@ class AdaptivePolicy:
         if not items:
             raise ValueError("No candidate fits the supplied budget.")
 
-        # Score all candidates in one pass. Peer lift is excluded because it
-        # is observational and can amplify exposure bias.
+        # Match the legacy engine's score components before converting the
+        # ranking to a stochastic distribution. Peer lift remains observational.
         total_trials = self.engine._context_trials.get(context, 0)
+        peer_means = [
+            stats.mean for item in items
+            if (stats := self.engine._stats.get((context, item.action))) is not None
+            and stats.count
+        ]
+        peer_total = sum(peer_means)
+        peer_count = len(peer_means)
         decisions: list[Decision] = []
         for item in items:
             stats = self.engine._stats.get((context, item.action))
@@ -321,14 +328,20 @@ class AdaptivePolicy:
             explore = self.engine.exploration * sqrt(
                 log(1 + total_trials) / (1 + count)
             )
+            peer_mean = (
+                (peer_total - stats.mean) / (peer_count - 1)
+                if stats is not None and stats.count and peer_count > 1
+                else None
+            )
+            peer_lift = stats.mean - peer_mean if peer_mean is not None else 0.0
             novelty = 1.0 / sqrt(1 + count)
             penalty = self.engine.cost_weight * float(item.cost)
             score = (
-                calibrated + explore
+                calibrated + explore + self.engine.peer_weight * peer_lift
                 + self.engine.novelty_weight * novelty - penalty
             )
             if not all(isfinite(value) for value in (
-                calibrated, explore, novelty, penalty, score
+                calibrated, explore, peer_lift, novelty, penalty, score
             )):
                 raise ValueError(
                     "Candidate values produce a non-finite policy score."
@@ -338,7 +351,7 @@ class AdaptivePolicy:
                 score=score,
                 predicted_reward=calibrated,
                 exploration=explore,
-                peer_lift=0.0,
+                peer_lift=peer_lift,
                 novelty=novelty,
                 cost_penalty=penalty,
             ))
