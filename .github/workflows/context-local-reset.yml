@@ -1,0 +1,30 @@
+name: Context-local change-detection experiment
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-and-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run complete test suite
+        run: python -m unittest discover -s tests -v
+      - name: Run matched-seed contextual benchmark
+        run: python -m benchmarks.context_local_reset --seeds 100 --horizon 4000
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: novara-context-local-reset
+          path: |
+            benchmark-results/context-local-reset.csv
+            benchmark-results/context-local-reset-paired.csv
