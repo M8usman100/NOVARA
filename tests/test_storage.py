@@ -164,6 +164,30 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(self.store.count(), 0)
         self.assertEqual(self.store.pending_decisions()[0]["decision_id"], decision_id)
 
+    def test_foreign_key_rejects_missing_observation(self):
+        connection = self.store._connect()
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                with connection:
+                    connection.execute(
+                        """
+                        INSERT INTO decisions
+                            (decision_id, context_json, action_json, predicted_reward,
+                             selected_at, status, observation_id)
+                        VALUES (?, ?, ?, ?, ?, 'observed', ?)
+                        """,
+                        (
+                            "orphan",
+                            '{"type":"str","value":"ctx"}',
+                            '{"type":"str","value":"action"}',
+                            0.5,
+                            1.0,
+                            999,
+                        ),
+                    )
+        finally:
+            connection.close()
+
     def test_schema_v1_is_migrated_without_losing_observations(self):
         legacy_path = Path(self.temp_dir.name) / "legacy.sqlite3"
         connection = sqlite3.connect(legacy_path)
