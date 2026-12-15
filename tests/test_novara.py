@@ -198,5 +198,15 @@ class NovaraTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     AdaptivePolicy(**kwargs)
 
+
+    def test_policy_scores_match_single_action_engine_scores(self):
+        engine = AdaptiveDecisionEngine()
+        engine.observe("ctx", "a", 0.8, predicted_reward=0.5)
+        candidates = [Candidate("a", 0.6), Candidate("b", 0.4)]
+        distribution = AdaptivePolicy(engine).distribution("ctx", candidates)
+        for candidate, item in zip(candidates, distribution):
+            expected = engine.choose("ctx", [candidate])
+            self.assertAlmostEqual(item.decision.score, expected.score)
+
 if __name__ == "__main__":
     unittest.main()
