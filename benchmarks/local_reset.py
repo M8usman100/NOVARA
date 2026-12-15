@@ -36,7 +36,7 @@ class _ArmCusum:
         return self.upward >= threshold or self.downward >= threshold
 
 
-class VarianceAwareLocalResetPolicy(NovaraPolicy):
+class ConservativeLocalResetPolicy(NovaraPolicy):
     """Per-arm Page-Hinkley-style detector with arm-local model reset.
 
     The conservative threshold is designed for bounded stochastic rewards;
@@ -101,7 +101,7 @@ def run_trial(scenario: Scenario, policy_name: str, seed: int,
     if policy_name == "novara":
         policy = NovaraPolicy(scenario.arms)
     elif policy_name == "novara_local_reset":
-        policy = VarianceAwareLocalResetPolicy(
+        policy = ConservativeLocalResetPolicy(
             scenario.arms, delta=delta, threshold=threshold,
             min_observations=min_observations,
         )
