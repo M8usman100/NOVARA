@@ -261,12 +261,16 @@ class AdaptivePolicy:
         *,
         exploration_floor: float = 0.1,
         temperature: float = 0.1,
+        strategy: str = "softmax",
     ) -> None:
         self.engine = engine if engine is not None else AdaptiveDecisionEngine()
         self.exploration_floor = self.engine._number(
             exploration_floor, "exploration_floor"
         )
         self.temperature = self.engine._number(temperature, "temperature")
+        if strategy not in {"softmax", "greedy_mixture"}:
+            raise ValueError("strategy must be 'softmax' or 'greedy_mixture'.")
+        self.strategy = strategy
         if not 1e-12 <= self.exploration_floor <= 1.0:
             raise ValueError("exploration_floor must be between 1e-12 and 1.")
         if self.temperature <= 0.0:
@@ -356,21 +360,29 @@ class AdaptivePolicy:
                 cost_penalty=penalty,
             ))
 
-        maximum = max(item.score for item in decisions)
-        weights = [
-            exp((item.score - maximum) / self.temperature)
-            for item in decisions
-        ]
-        total = sum(weights)
-        if not isfinite(total) or total <= 0.0:
-            raise ValueError("Candidate scores cannot form a valid distribution.")
-
         count = len(items)
         floor = self.exploration_floor / count
-        probabilities = [
-            floor + (1.0 - self.exploration_floor) * weight / total
-            for weight in weights
-        ]
+        if self.strategy == "greedy_mixture":
+            best_score = max(item.score for item in decisions)
+            winners = [item.score == best_score for item in decisions]
+            winner_share = (1.0 - self.exploration_floor) / sum(winners)
+            probabilities = [
+                floor + (winner_share if winner else 0.0)
+                for winner in winners
+            ]
+        else:
+            maximum = max(item.score for item in decisions)
+            weights = [
+                exp((item.score - maximum) / self.temperature)
+                for item in decisions
+            ]
+            total = sum(weights)
+            if not isfinite(total) or total <= 0.0:
+                raise ValueError("Candidate scores cannot form a valid distribution.")
+            probabilities = [
+                floor + (1.0 - self.exploration_floor) * weight / total
+                for weight in weights
+            ]
         # Normalize once more to remove floating-point accumulation drift.
         probability_total = sum(probabilities)
         return tuple(
