@@ -57,7 +57,7 @@ class ContextLocalReset(ContextualNovara):
     """Fixed-threshold CUSUM keyed independently by context and arm."""
 
     def __init__(self, arms: int, *, delta: float = 0.05,
-                 threshold: float = 18.0, min_observations: int = 30) -> None:
+                 threshold: float = 22.0, min_observations: int = 30) -> None:
         super().__init__(arms)
         for value, name, positive in (
             (delta, "delta", False), (threshold, "threshold", True)
