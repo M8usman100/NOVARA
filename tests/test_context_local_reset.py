@@ -4,34 +4,32 @@ import unittest
 from pathlib import Path
 
 from benchmarks.context_local_reset import (
-    ContextLocalReset, _Cusum, make_scenarios, run_benchmarks, run_trial,
+    ContextLocalReset, make_scenarios, run_benchmarks, run_trial,
 )
 
 
 class ContextLocalResetTests(unittest.TestCase):
-    def test_stationary_noise_does_not_alarm(self):
+    def test_stationary_noise_does_not_reset_policy_history(self):
         total_alarms = 0
         for seed in range(100):
-            detector = _Cusum()
+            policy = ContextLocalReset(1)
             rng = random.Random(seed)
-            alarms = 0
             for _ in range(2000):
                 reward = float(rng.random() < 0.5)
-                if detector.update(
-                    reward, delta=0.05, threshold=22.0, min_observations=30,
-                ):
-                    alarms += 1
-                    detector = _Cusum(count=1, mean=reward)
-            total_alarms += alarms
+                policy.update("stationary", 0, reward)
+            total_alarms += len(policy.detection_steps)
         self.assertLessEqual(total_alarms, 1)
 
-    def test_sustained_change_is_detected(self):
+    def test_sustained_change_is_detected_at_configured_threshold(self):
+        from benchmarks.context_local_reset import _Cusum
+
         detector = _Cusum()
         for _ in range(100):
-            detector.update(0.2, delta=0.05, threshold=18.0, min_observations=30)
-        self.assertTrue(any(detector.update(
-            0.8, delta=0.05, threshold=18.0, min_observations=30
-        ) for _ in range(100)))
+            detector.update(0.2, delta=0.05, threshold=22.0, min_observations=30)
+        detected = any(detector.update(
+            0.8, delta=0.05, threshold=22.0, min_observations=30
+        ) for _ in range(100))
+        self.assertTrue(detected)
 
     def test_context_reset_does_not_touch_other_context(self):
         policy = ContextLocalReset(2, threshold=0.1, min_observations=2)
