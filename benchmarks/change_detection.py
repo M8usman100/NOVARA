@@ -48,7 +48,11 @@ class ChangeDetectionNovaraPolicy(NovaraPolicy):
         ):
             if isinstance(value, bool) or not isinstance(value, Real):
                 raise TypeError(f"{name} must be a real number")
-            if not math.isfinite(value) or (value < 0 if allow_zero else value <= 0):
+            try:
+                numeric = float(value)
+            except (OverflowError, TypeError, ValueError) as exc:
+                raise ValueError(f"{name} must be finite") from exc
+            if not math.isfinite(numeric) or (numeric < 0 if allow_zero else numeric <= 0):
                 qualifier = "non-negative" if allow_zero else "positive"
                 raise ValueError(f"{name} must be finite and {qualifier}")
         if (isinstance(min_observations, bool)
@@ -63,6 +67,7 @@ class ChangeDetectionNovaraPolicy(NovaraPolicy):
         self.step = 0
 
     def update(self, arm: int, reward: float) -> None:
+        reward = self.engine._number(reward, "reward")
         self.step += 1
         alarm = self.detectors[arm].update(
             reward,
