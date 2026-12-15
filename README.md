@@ -87,7 +87,7 @@ See [benchmark methodology](docs/benchmark-methodology.md) for assumptions and l
 
 ## Real-world replay pilot
 
-A first 10,000-row offline replay pilot validated the logged-data pipeline but was too small to rank policies. A second phase adds a contextual reward model and IPS/SNIPS/DR evaluation on 1.5 million selected rows from the Open Bandit Dataset (not the full 26-million-row archive). The evaluator now includes temporal block-bootstrap intervals and paired NOVARA-versus-baseline comparisons; the updated estimates require a fresh full-data run. See [initial replay pilot](docs/open-bandit.md) and [contextual OPE methodology](docs/contextual-open-bandit.md). The full-data workflow processes 500,000 training rows and 500,000 rows from each of two evaluation splits by default.
+The contextual Open Bandit evaluation processes 1.5 million selected rows (500,000 training, 500,000 chronological random holdout, and 500,000 BTS evaluation rows), with temporal block-bootstrap intervals and paired policy comparisons. The latest completed run shows only a small estimated NOVARA uplift over Random on the random holdout and lower DR than contextual Greedy on BTS. See [initial replay pilot](docs/open-bandit.md), [contextual OPE methodology](docs/contextual-open-bandit.md), and [inspected benchmark results](docs/benchmark-results.md).
 
 ## Research roadmap
 
