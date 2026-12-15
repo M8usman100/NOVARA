@@ -165,9 +165,10 @@ class NovaraTests(unittest.TestCase):
         distribution = policy.distribution("ctx", [
             Candidate("a", 0.5), Candidate("b", 0.5), Candidate("c", 0.1),
         ])
-        self.assertAlmostEqual(distribution[0].probability, 0.4)
-        self.assertAlmostEqual(distribution[1].probability, 0.4)
+        self.assertAlmostEqual(distribution[0].probability, 0.2 / 3 + 0.4)
+        self.assertAlmostEqual(distribution[1].probability, 0.2 / 3 + 0.4)
         self.assertAlmostEqual(distribution[2].probability, 0.2 / 3)
+        self.assertAlmostEqual(sum(item.probability for item in distribution), 1.0)
 
     def test_policy_rejects_unknown_strategy(self):
         with self.assertRaisesRegex(ValueError, "strategy"):
