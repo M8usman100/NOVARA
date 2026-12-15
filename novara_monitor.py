@@ -90,22 +90,34 @@ class NOVARAMonitor:
         started = perf_counter_ns()
         failed = False
         try:
-            self.engine.observe(
-                context, action, reward, predicted_reward=predicted_reward
+            reward_value = AdaptiveDecisionEngine._number(reward, "reward")
+            prediction_value = (
+                AdaptiveDecisionEngine._number(predicted_reward, "predicted_reward")
+                if predicted_reward is not None else None
             )
+            error = (
+                reward_value - prediction_value
+                if prediction_value is not None else None
+            )
+            if error is not None and not isfinite(error):
+                raise ValueError("Prediction error must be finite.")
+
             count = self._reward_count + 1
-            mean = self._reward_mean + (reward - self._reward_mean) / count
+            mean = self._reward_mean + (reward_value - self._reward_mean) / count
             if not isfinite(mean):
                 raise ValueError("Reward metric would overflow.")
-            error = None
-            error_mean = self._prediction_error_mean
             error_count = self._prediction_error_count
-            if predicted_reward is not None:
-                error = reward - predicted_reward
+            error_mean = self._prediction_error_mean
+            if error is not None:
                 error_count += 1
                 error_mean += (error - error_mean) / error_count
                 if not isfinite(error_mean):
                     raise ValueError("Prediction-error metric would overflow.")
+
+            # Update the engine only after all monitor-side calculations validate.
+            self.engine.observe(
+                context, action, reward_value, predicted_reward=prediction_value
+            )
             self._reward_count = count
             self._reward_mean = mean
             self._prediction_error_count = error_count
@@ -114,7 +126,7 @@ class NOVARAMonitor:
                 "timestamp": time(),
                 "context": context,
                 "action": action,
-                "reward": reward,
+                "reward": reward_value,
                 "prediction_error": error,
             })
         except Exception:
@@ -124,7 +136,9 @@ class NOVARAMonitor:
             self._finish_operation("observe", started, failed)
 
     @staticmethod
-    def _latency_summary(samples: deque[int], count: int, total_ns: int, max_ns: int) -> dict[str, float | int | None]:
+    def _latency_summary(
+        samples: deque[int], count: int, total_ns: int, max_ns: int
+    ) -> dict[str, float | int | None]:
         ordered = sorted(samples)
         p95 = ordered[max(0, ceil(0.95 * len(ordered)) - 1)] if ordered else None
         return {
