@@ -111,7 +111,11 @@ class AgreementGatedContextPolicy:
         group = self._group(context)
         donors: dict[Hashable, dict[Hashable, _Aggregate]] = {}
         for donor in self.context_groups:
-            if donor == context or self.context_groups[donor] != group:
+            if (
+                donor == context
+                or donor in self.target_contexts
+                or self.context_groups[donor] != group
+            ):
                 continue
             evidence = {
                 action: self._local.get((donor, action), _Aggregate())
