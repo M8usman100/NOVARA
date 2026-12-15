@@ -283,6 +283,8 @@ class AdaptivePolicy:
         items = list(candidates)
         if not items:
             raise ValueError("At least one candidate is required.")
+        # Reuse the engine's complete input, uniqueness, and budget validation.
+        self.engine.choose(context, items, budget=budget)
 
         # Score candidates independently: peer lift is excluded because it is
         # an observational comparison and can amplify exposure bias.
