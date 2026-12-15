@@ -63,7 +63,7 @@ All weights default to fixed heuristic values. Tune only on development data, th
 - `AdaptiveDecisionEngine(...).choose(context, candidates, budget=None)` returns a `Decision`.
 - `observe(context, action, reward, predicted_reward=None)` records measured feedback.
 - `report(context, action)` returns count, mean reward, sample variance, and mean prediction bias.
-- `AdaptivePolicy(engine, exploration_floor=0.1, temperature=0.1).distribution(context, candidates)` returns normalized action probabilities with a guaranteed minimum probability for every feasible action.
+- `AdaptivePolicy(engine, exploration_floor=0.1, temperature=0.1, strategy="softmax").distribution(context, candidates)` returns normalized action probabilities with a guaranteed minimum probability for every feasible action. The experimental `strategy="greedy_mixture"` assigns the remaining probability mass to the highest-scoring action(s), splitting it across exact ties.
 - `AdaptivePolicy.sample(context, candidates)` samples an action and returns its selection probability. Pass a seeded `random.Random` instance for reproducible sampling.
 
 Contexts and actions must be hashable. Numeric inputs must be finite real numbers; booleans and complex values are rejected. Weights, costs, and budgets must be non-negative. A candidate list must contain unique actions. Invalid input raises `TypeError` or `ValueError`.
@@ -79,7 +79,7 @@ python -m unittest discover -s tests -v
 python -m benchmarks.runner --seeds 100 --horizon 2000
 ```
 
-The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two development scenarios and six held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, a 20-arm action set, continuous Beta rewards, and a Beta-mixture reward distribution. It now compares legacy NOVARA and stochastic NOVARA v2 on every scenario, with paired seed comparisons against both. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
+The runner writes raw per-seed results, aggregate summaries, and paired-seed comparisons with 95% confidence intervals to `benchmark-results/`. Policies receive observed rewards only; hidden reward probabilities are reserved for simulation and pseudo-regret calculation. The suite includes two development scenarios and six held-out configurations: close reward gaps, an abrupt ranking reversal, a rotating best arm, a 20-arm action set, continuous Beta rewards, and a Beta-mixture reward distribution. It compares legacy NOVARA, stochastic NOVARA v2 softmax, and the experimental greedy-mixture strategy on every scenario, with paired seed comparisons. Policy weights remain fixed across all scenarios; held-out results are not used for tuning.
 
 Earlier baseline and ablation tables are retained as historical records. They predate the corrected leave-one-out peer-lift calculation and must not be treated as measurements of the current implementation. The earlier eight-scenario benchmark predates NOVARA v2; the updated v2 comparison is pending its CI and fresh benchmark run.
 
