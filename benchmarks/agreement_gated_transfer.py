@@ -254,6 +254,13 @@ def make_scenarios() -> tuple[Scenario, ...]:
              "target": "shared", "isolated": "isolated"},
         ),
         Scenario(
+            "misleading_consensus",
+            {"donor_a": (0.15, 0.85), "donor_b": (0.15, 0.85),
+             "target": (0.85, 0.15), "isolated": (0.55, 0.45)},
+            {"donor_a": "shared", "donor_b": "shared",
+             "target": "shared", "isolated": "isolated"},
+        ),
+        Scenario(
             "opposing_donors",
             {"donor_a": (0.15, 0.85), "donor_b": (0.85, 0.15),
              "target": (0.85, 0.15), "isolated": (0.55, 0.45)},
