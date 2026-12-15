@@ -3,7 +3,9 @@ import unittest
 from benchmarks.change_detection import (
     _ArmDetector,
     ChangeDetectionNovaraPolicy,
+    paired_comparisons,
     run_trial,
+    summarize,
 )
 from benchmarks.runner import make_scenarios
 
@@ -53,6 +55,32 @@ class ChangeDetectionTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertGreaterEqual(first["detection_count"], 0)
         self.assertGreaterEqual(first["cumulative_regret"], 0.0)
+
+    def test_paired_comparison_uses_matched_seeds_and_sign(self):
+        rows = [
+            {"scenario": "s", "policy": "novara", "seed": 1, "cumulative_regret": 10.0},
+            {"scenario": "s", "policy": "novara_change_detection", "seed": 1, "cumulative_regret": 12.0},
+            {"scenario": "s", "policy": "novara", "seed": 2, "cumulative_regret": 20.0},
+            {"scenario": "s", "policy": "novara_change_detection", "seed": 2, "cumulative_regret": 25.0},
+        ]
+        result = paired_comparisons(rows)[0]
+        self.assertEqual(result["paired_trials"], 2)
+        self.assertEqual(result["mean_regret_difference_change_minus_legacy"], 3.5)
+        self.assertLess(result["ci95_low"], 3.5)
+        self.assertGreater(result["ci95_high"], 3.5)
+
+    def test_summary_includes_uncertainty_and_alarm_metrics(self):
+        rows = [
+            {"scenario": "s", "policy": "novara_change_detection",
+             "cumulative_regret": 10.0, "detection_count": 0},
+            {"scenario": "s", "policy": "novara_change_detection",
+             "cumulative_regret": 12.0, "detection_count": 1},
+        ]
+        result = summarize(rows)[0]
+        self.assertEqual(result["trials"], 2)
+        self.assertEqual(result["seeds_with_detection"], 1)
+        self.assertLess(result["regret_ci95_low"], 11.0)
+        self.assertGreater(result["regret_ci95_high"], 11.0)
 
     def test_unknown_policy_rejected(self):
         with self.assertRaises(ValueError):
