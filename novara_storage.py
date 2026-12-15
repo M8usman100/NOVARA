@@ -195,14 +195,26 @@ class SQLiteExperienceStore:
         finally:
             connection.close()
 
-    def record_decision(self, context: Hashable, decision: Decision) -> str:
+    def record_decision(
+        self,
+        context: Hashable,
+        decision: Decision,
+        *,
+        predicted_reward: float | None = None,
+    ) -> str:
+        """Persist a selection, preferably with its original uncalibrated prediction.
+
+        Decision.predicted_reward is the engine's calibrated value. Supplying
+        the original Candidate.predicted_reward preserves the engine's
+        prediction-error calibration semantics when feedback is replayed.
+        Omitting it retains the historical behavior for backward compatibility.
+        """
         if not isinstance(decision, Decision):
             raise TypeError("decision must be a NOVARA Decision.")
         context_json = _encode_key(context, "context")
         action_json = _encode_key(decision.action, "action")
-        predicted_reward = AdaptiveDecisionEngine._number(
-            decision.predicted_reward, "predicted_reward"
-        )
+        prediction = decision.predicted_reward if predicted_reward is None else predicted_reward
+        prediction = AdaptiveDecisionEngine._number(prediction, "predicted_reward")
         decision_id = str(uuid.uuid4())
         connection = self._connect()
         try:
@@ -211,7 +223,7 @@ class SQLiteExperienceStore:
                     INSERT INTO decisions
                         (decision_id, context_json, action_json, predicted_reward, selected_at)
                     VALUES (?, ?, ?, ?, ?)
-                """, (decision_id, context_json, action_json, predicted_reward, time.time()))
+                """, (decision_id, context_json, action_json, prediction, time.time()))
         finally:
             connection.close()
         return decision_id
