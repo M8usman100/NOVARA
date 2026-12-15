@@ -91,7 +91,7 @@ The contextual Open Bandit evaluation processes 1.5 million selected rows (500,0
 
 ## Research roadmap
 
-The initial deterministic contextual OPE run did not show a NOVARA win on the chronological random holdout; its BTS point estimate was higher but had weak overlap and high variance. NOVARA v2 adds a stochastic policy with a positive uniform support floor while retaining the legacy score components. Peer lift remains observational and potentially selection-biased. A full benchmark after this ranking correction is running; no performance gain is claimed until its artifact is inspected. Next priorities: test block-length sensitivity, improve policy support, test delayed feedback and temporal drift, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
+The completed eight-scenario synthetic benchmark shows that legacy NOVARA beats standard baselines in some settings but loses in close-gap, rotating-best, 20-arm, and both Beta-reward scenarios. Stochastic softmax v2 underperforms legacy NOVARA in all eight scenarios; greedy mixture improves on softmax but still loses to legacy in seven, with no significant difference in close-gap. The contextual replay estimates a small positive NOVARA-minus-Random DR difference on the random holdout, but NOVARA trails contextual Greedy on BTS. Next work should focus on redesigning and independently validating stochastic ranking, testing block-length sensitivity and repeated-user effects where identifiers permit, and measuring runtime/memory. These evaluations do not establish causal validity or real-world generalization.
 
 ## License
 
