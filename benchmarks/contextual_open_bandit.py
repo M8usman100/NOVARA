@@ -609,7 +609,10 @@ def run(
     results = random_results + bts_results
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(results[0]))
+        fieldnames = list(dict.fromkeys(
+            field for row in results for field in row
+        ))
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(results)
     metadata = {
