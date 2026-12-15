@@ -114,7 +114,6 @@ class NOVARAMonitor:
                 if not isfinite(error_mean):
                     raise ValueError("Prediction-error metric would overflow.")
 
-            # Update the engine only after all monitor-side calculations validate.
             self.engine.observe(
                 context, action, reward_value, predicted_reward=prediction_value
             )
