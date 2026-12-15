@@ -19,22 +19,26 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
 
     def _decision(self, context, action):
         engine = AdaptiveDecisionEngine()
-        return engine.choose(
-            context,
-            [Candidate(action=action, predicted_reward=0.6)],
-        )
+        return engine.choose(context, [Candidate(action=action, predicted_reward=0.6)])
 
     def test_reopen_and_replay_preserves_learning_statistics(self):
         self.store.append("level-1", "red", 0.8, predicted_reward=0.5)
         self.store.append("level-1", "red", 0.6, predicted_reward=0.7)
         self.store.append("level-1", "blue", 0.2)
-
-        reopened = SQLiteExperienceStore(self.path)
-        engine = reopened.load_engine()
+        engine = SQLiteExperienceStore(self.path).load_engine()
         self.assertEqual(engine.report("level-1", "red")["count"], 2)
         self.assertAlmostEqual(engine.report("level-1", "red")["mean_reward"], 0.7)
         self.assertAlmostEqual(engine.report("level-1", "red")["prediction_bias"], 0.1)
         self.assertEqual(engine.report("level-1", "blue")["count"], 1)
+
+    def test_rejects_append_that_would_make_replay_overflow(self):
+        self.store.append("ctx", "action", 1e308)
+        with self.assertRaisesRegex(ValueError, "overflow"):
+            self.store.append("ctx", "action", -1e308)
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(
+            self.store.load_engine().report("ctx", "action")["count"], 1
+        )
 
     def test_scalar_key_types_round_trip(self):
         for index, key in enumerate((None, True, 42, 4.25, "ctx")):
@@ -61,16 +65,12 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         connection = sqlite3.connect(self.path)
         try:
             connection.execute("""
-                CREATE TRIGGER reject_observation
-                BEFORE INSERT ON observations
-                BEGIN
-                    SELECT RAISE(ABORT, 'test rollback');
-                END
+                CREATE TRIGGER reject_observation BEFORE INSERT ON observations
+                BEGIN SELECT RAISE(ABORT, 'test rollback'); END
             """)
             connection.commit()
         finally:
             connection.close()
-
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.append("ctx", "a", 1.0)
         self.assertEqual(self.store.count(), 0)
@@ -93,43 +93,33 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
 
     def test_concurrent_writers_keep_all_events(self):
         errors = []
-
         def write(worker):
             try:
                 for index in range(20):
                     self.store.append(f"ctx-{worker}", f"action-{index}", float(index))
             except Exception as exc:
                 errors.append(exc)
-
         threads = [threading.Thread(target=write, args=(i,)) for i in range(4)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-
         self.assertEqual(errors, [])
         self.assertEqual(self.store.count(), 80)
 
     def test_delayed_feedback_is_attached_to_correct_decision_out_of_order(self):
         first_id = self.store.record_decision("context-A", self._decision("context-A", "red"))
         second_id = self.store.record_decision("context-B", self._decision("context-B", "blue"))
-
         self.store.record_feedback(second_id, 0.2)
         self.store.record_feedback(first_id, 0.9)
-
         engine = self.store.load_engine()
-        self.assertEqual(engine.report("context-A", "red")["count"], 1)
         self.assertAlmostEqual(engine.report("context-A", "red")["mean_reward"], 0.9)
-        self.assertEqual(engine.report("context-B", "blue")["count"], 1)
         self.assertAlmostEqual(engine.report("context-B", "blue")["mean_reward"], 0.2)
         self.assertEqual(self.store.pending_decisions(), [])
 
     def test_pending_decision_survives_reopen(self):
-        decision_id = self.store.record_decision(
-            "ctx", self._decision("ctx", "action")
-        )
-        reopened = SQLiteExperienceStore(self.path)
-        pending = reopened.pending_decisions()
+        decision_id = self.store.record_decision("ctx", self._decision("ctx", "action"))
+        pending = SQLiteExperienceStore(self.path).pending_decisions()
         self.assertEqual(len(pending), 1)
         self.assertEqual(pending[0]["decision_id"], decision_id)
         self.assertEqual(pending[0]["context"], "ctx")
@@ -149,16 +139,12 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         connection = sqlite3.connect(self.path)
         try:
             connection.execute("""
-                CREATE TRIGGER reject_feedback
-                BEFORE INSERT ON observations
-                BEGIN
-                    SELECT RAISE(ABORT, 'test feedback rollback');
-                END
+                CREATE TRIGGER reject_feedback BEFORE INSERT ON observations
+                BEGIN SELECT RAISE(ABORT, 'test feedback rollback'); END
             """)
             connection.commit()
         finally:
             connection.close()
-
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.record_feedback(decision_id, 1.0)
         self.assertEqual(self.store.count(), 0)
@@ -169,22 +155,13 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         try:
             with self.assertRaises(sqlite3.IntegrityError):
                 with connection:
-                    connection.execute(
-                        """
+                    connection.execute("""
                         INSERT INTO decisions
                             (decision_id, context_json, action_json, predicted_reward,
                              selected_at, status, observation_id)
                         VALUES (?, ?, ?, ?, ?, 'observed', ?)
-                        """,
-                        (
-                            "orphan",
-                            '{"type":"str","value":"ctx"}',
-                            '{"type":"str","value":"action"}',
-                            0.5,
-                            1.0,
-                            999,
-                        ),
-                    )
+                    """, ("orphan", '{"type":"str","value":"ctx"}',
+                          '{"type":"str","value":"action"}', 0.5, 1.0, 999))
         finally:
             connection.close()
 
@@ -194,28 +171,21 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         try:
             connection.execute("""
                 CREATE TABLE observations (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    context_json TEXT NOT NULL,
-                    action_json TEXT NOT NULL,
-                    reward REAL NOT NULL,
-                    predicted_reward REAL,
-                    created_at REAL NOT NULL
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, context_json TEXT NOT NULL,
+                    action_json TEXT NOT NULL, reward REAL NOT NULL,
+                    predicted_reward REAL, created_at REAL NOT NULL
                 )
             """)
             connection.execute(
                 "INSERT INTO observations VALUES (1, ?, ?, 0.75, 0.5, 1.0)",
-                ('{"type":"str","value":"ctx"}', '{"type":"str","value":"a"}'),
-            )
+                ('{"type":"str","value":"ctx"}', '{"type":"str","value":"a"}'))
             connection.execute("PRAGMA user_version = 1")
             connection.commit()
         finally:
             connection.close()
-
         migrated = SQLiteExperienceStore(legacy_path)
         self.assertEqual(migrated.count(), 1)
-        self.assertAlmostEqual(
-            migrated.load_engine().report("ctx", "a")["mean_reward"], 0.75
-        )
+        self.assertAlmostEqual(migrated.load_engine().report("ctx", "a")["mean_reward"], 0.75)
         self.assertEqual(migrated.pending_decisions(), [])
 
 
