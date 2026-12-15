@@ -28,9 +28,17 @@ python -m benchmarks.change_detection --seeds 100 --horizon 2000
 ~~~
 
 The runner compares legacy NOVARA with the change-detection wrapper using
-matched seeds across the existing eight synthetic scenarios. It records
-cumulative pseudo-regret, alarm counts, and first alarm step. The simulator's
-true reward means are not passed to either policy.
+matched seeds across the existing eight synthetic scenarios. It writes:
+- Per-seed raw results, including cumulative pseudo-regret, alarm count, and
+  first alarm step.
+- Per-policy summaries with mean regret, normal-approximation 95% confidence
+  intervals, and alarm frequency.
+- Matched-seed regret differences (change detection minus legacy) with
+  95% confidence intervals. Positive values mean change detection is worse.
+
+The simulator's true reward means are not passed to either policy. The full
+GitHub Actions benchmark workflow runs 100 seeds at horizon 2,000 and uploads
+all three CSV outputs.
 
 ## Interpretation limits
 
