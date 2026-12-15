@@ -62,22 +62,20 @@ class NOVARAMonitor:
         budget: float | None = None,
     ) -> Decision:
         started = perf_counter_ns()
-        failed = False
         try:
             decision = self.engine.choose(context, candidates, budget=budget)
-            self._decisions.append({
-                "timestamp": time(),
-                "context": context,
-                "action": decision.action,
-                "score": decision.score,
-                "predicted_reward": decision.predicted_reward,
-            })
-            return decision
         except Exception:
-            failed = True
+            self._finish_operation("choose", started, True)
             raise
-        finally:
-            self._finish_operation("choose", started, failed)
+        self._finish_operation("choose", started, False)
+        self._decisions.append({
+            "timestamp": time(),
+            "context": context,
+            "action": decision.action,
+            "score": decision.score,
+            "predicted_reward": decision.predicted_reward,
+        })
+        return decision
 
     def observe(
         self,
@@ -87,52 +85,51 @@ class NOVARAMonitor:
         *,
         predicted_reward: float | None = None,
     ) -> None:
+        reward_value = AdaptiveDecisionEngine._number(reward, "reward")
+        prediction_value = (
+            AdaptiveDecisionEngine._number(predicted_reward, "predicted_reward")
+            if predicted_reward is not None else None
+        )
+        error = (
+            reward_value - prediction_value
+            if prediction_value is not None else None
+        )
+        if error is not None and not isfinite(error):
+            raise ValueError("Prediction error must be finite.")
+
+        count = self._reward_count + 1
+        mean = self._reward_mean + (reward_value - self._reward_mean) / count
+        if not isfinite(mean):
+            raise ValueError("Reward metric would overflow.")
+        error_count = self._prediction_error_count
+        error_mean = self._prediction_error_mean
+        if error is not None:
+            error_count += 1
+            error_mean += (error - error_mean) / error_count
+            if not isfinite(error_mean):
+                raise ValueError("Prediction-error metric would overflow.")
+
         started = perf_counter_ns()
-        failed = False
         try:
-            reward_value = AdaptiveDecisionEngine._number(reward, "reward")
-            prediction_value = (
-                AdaptiveDecisionEngine._number(predicted_reward, "predicted_reward")
-                if predicted_reward is not None else None
-            )
-            error = (
-                reward_value - prediction_value
-                if prediction_value is not None else None
-            )
-            if error is not None and not isfinite(error):
-                raise ValueError("Prediction error must be finite.")
-
-            count = self._reward_count + 1
-            mean = self._reward_mean + (reward_value - self._reward_mean) / count
-            if not isfinite(mean):
-                raise ValueError("Reward metric would overflow.")
-            error_count = self._prediction_error_count
-            error_mean = self._prediction_error_mean
-            if error is not None:
-                error_count += 1
-                error_mean += (error - error_mean) / error_count
-                if not isfinite(error_mean):
-                    raise ValueError("Prediction-error metric would overflow.")
-
             self.engine.observe(
                 context, action, reward_value, predicted_reward=prediction_value
             )
-            self._reward_count = count
-            self._reward_mean = mean
-            self._prediction_error_count = error_count
-            self._prediction_error_mean = error_mean
-            self._rewards.append({
-                "timestamp": time(),
-                "context": context,
-                "action": action,
-                "reward": reward_value,
-                "prediction_error": error,
-            })
         except Exception:
-            failed = True
+            self._finish_operation("observe", started, True)
             raise
-        finally:
-            self._finish_operation("observe", started, failed)
+        self._finish_operation("observe", started, False)
+
+        self._reward_count = count
+        self._reward_mean = mean
+        self._prediction_error_count = error_count
+        self._prediction_error_mean = error_mean
+        self._rewards.append({
+            "timestamp": time(),
+            "context": context,
+            "action": action,
+            "reward": reward_value,
+            "prediction_error": error,
+        })
 
     @staticmethod
     def _latency_summary(
