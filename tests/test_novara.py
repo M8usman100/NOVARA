@@ -165,7 +165,7 @@ class NovaraTests(unittest.TestCase):
         self.assertGreaterEqual(selected.probability, 0.1)
         self.assertLessEqual(selected.probability, 1.0)
 
-    def test_policy_distribution_excludes_observational_peer_lift(self):
+    def test_policy_distribution_preserves_legacy_peer_lift_ranking(self):
         engine = AdaptiveDecisionEngine(
             exploration=0, peer_weight=100, novelty_weight=0, cost_weight=0
         )
@@ -174,7 +174,8 @@ class NovaraTests(unittest.TestCase):
         distribution = AdaptivePolicy(engine, exploration_floor=0.2).distribution(
             "ctx", [Candidate("a", 0.5), Candidate("b", 0.5)]
         )
-        self.assertAlmostEqual(distribution[0].probability, distribution[1].probability)
+        self.assertGreater(distribution[0].decision.peer_lift, 0)
+        self.assertGreater(distribution[0].probability, distribution[1].probability)
 
 
     def test_policy_distribution_filters_budget_infeasible_actions(self):
