@@ -1,6 +1,6 @@
 # NOVARA — Adaptive Outcome-Guided Decision Engine
 
-NOVARA is a dependency-free Python research implementation of an adaptive action-ranking policy. The legacy deterministic engine combines a supplied reward estimate, historical prediction-error calibration, an uncertainty bonus, peer-relative observed performance, a diminishing novelty term, and an optional resource-cost penalty. The newer `AdaptivePolicy` API produces an explicit stochastic action distribution with a configurable uniform support floor and samples actions while returning their exact selection probability.
+NOVARA is a dependency-free Python research implementation of an adaptive action-ranking policy. The legacy deterministic engine combines a supplied reward estimate, historical prediction-error calibration, an uncertainty bonus, peer-relative observed performance, a diminishing novelty term, and an optional resource-cost penalty. The newer `AdaptivePolicy` API converts the legacy engine's full score—including observational peer lift—into an explicit stochastic action distribution, applies a positive uniform support floor, and returns the exact selection probability when sampling.
 
 Peer-relative lift is descriptive, not causal. Because the policy influences which actions are observed, this signal can suffer from selection bias and confounding. NOVARA is an experimental baseline, not a proven optimal policy or a claim of unprecedented invention.
 
@@ -91,7 +91,7 @@ A first 10,000-row offline replay pilot validated the logged-data pipeline but w
 
 ## Research roadmap
 
-The initial deterministic contextual OPE run did not show a NOVARA win on the chronological random holdout; its BTS point estimate was higher but had weak overlap and high variance. NOVARA v2 now adds a stochastic policy with a uniform support floor and removes observational peer lift from probability ranking. Its reward performance still requires a fresh full-data evaluation. Next priorities: test block-length sensitivity, improve policy support, test delayed feedback and temporal drift, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
+The initial deterministic contextual OPE run did not show a NOVARA win on the chronological random holdout; its BTS point estimate was higher but had weak overlap and high variance. NOVARA v2 adds a stochastic policy with a positive uniform support floor while retaining the legacy score components. Peer lift remains observational and potentially selection-biased. A full benchmark after this ranking correction is running; no performance gain is claimed until its artifact is inspected. Next priorities: test block-length sensitivity, improve policy support, test delayed feedback and temporal drift, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
 
 ## License
 
