@@ -52,6 +52,17 @@ class TargetEvidenceTransferTests(unittest.TestCase):
         later = policy._transfer_means("target", [0, 1])
         self.assertGreater(0.8 - first[1], 0.8 - later[1])
 
+    def test_zero_margin_does_not_treat_ties_as_consensus(self):
+        policy = TargetEvidenceTransferPolicy(
+            self.groups, target_contexts=("target",), min_margin=0.0
+        )
+        self.train(policy, "d1", 1)
+        self.train(policy, "d2", 1)
+        for _ in range(80):
+            policy.update("target", 0, 0.5)
+            policy.update("target", 1, 0.5)
+        self.assertIsNone(policy._transfer_means("target", [0, 1]))
+
     def test_opposing_donors_block_transfer(self):
         policy = TargetEvidenceTransferPolicy(self.groups, target_contexts=("target",))
         self.train(policy, "d1", 1)
