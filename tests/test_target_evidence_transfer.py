@@ -42,8 +42,6 @@ class TargetEvidenceTransferTests(unittest.TestCase):
 
     def test_transfer_weight_decreases_with_local_evidence(self):
         policy = TargetEvidenceTransferPolicy(self.groups, target_contexts=("target",))
-        self.train(policy, "d1", 1)
-        self.train(policy, "d2", 1)
         for i in range(80):
             policy.update("d1", i % 2, 0.4 if i % 2 == 0 else 0.6)
             policy.update("d2", i % 2, 0.4 if i % 2 == 0 else 0.6)
@@ -52,7 +50,7 @@ class TargetEvidenceTransferTests(unittest.TestCase):
         for i in range(400):
             policy.update("target", i % 2, 0.2 if i % 2 == 0 else 0.8)
         later = policy._transfer_means("target", [0, 1])
-        self.assertGreater(first[1] - 0.8, later[1] - 0.8)
+        self.assertGreater(0.8 - first[1], 0.8 - later[1])
 
     def test_opposing_donors_block_transfer(self):
         policy = TargetEvidenceTransferPolicy(self.groups, target_contexts=("target",))
