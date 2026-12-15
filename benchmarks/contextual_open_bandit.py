@@ -278,20 +278,16 @@ class OPEAccumulator:
         fraction = position - lower
         return ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
 
-    def _block_bootstrap(self, dataset: str) -> dict[str, float]:
+    def _block_bootstrap(self, dataset: str) -> dict[str, float | None]:
         self._flush_block()
         if len(self.blocks) < 2:
             return {
-                "dr_block_ci95_low": self.dr.mean,
-                "dr_block_ci95_high": self.dr.mean,
-                "ips_block_ci95_low": self.ips.mean,
-                "ips_block_ci95_high": self.ips.mean,
-                "snips_block_ci95_low": (
-                    self.snips_reward_sum / self.weight_sum if self.weight_sum else 0.0
-                ),
-                "snips_block_ci95_high": (
-                    self.snips_reward_sum / self.weight_sum if self.weight_sum else 0.0
-                ),
+                "dr_block_ci95_low": None,
+                "dr_block_ci95_high": None,
+                "ips_block_ci95_low": None,
+                "ips_block_ci95_high": None,
+                "snips_block_ci95_low": None,
+                "snips_block_ci95_high": None,
             }
         seed = 20261215 + sum(
             (index + 1) * ord(char)
@@ -314,17 +310,18 @@ class OPEAccumulator:
                 weight_sum += block[4]
             dr_samples.append(dr_sum / count)
             ips_samples.append(ips_sum / count)
-            snips_samples.append(reward_sum / weight_sum if weight_sum else 0.0)
+            if weight_sum > 0.0:
+                snips_samples.append(reward_sum / weight_sum)
         return {
             "dr_block_ci95_low": self._percentile(dr_samples, 0.025),
             "dr_block_ci95_high": self._percentile(dr_samples, 0.975),
             "ips_block_ci95_low": self._percentile(ips_samples, 0.025),
             "ips_block_ci95_high": self._percentile(ips_samples, 0.975),
-            "snips_block_ci95_low": self._percentile(snips_samples, 0.025),
-            "snips_block_ci95_high": self._percentile(snips_samples, 0.975),
+            "snips_block_ci95_low": self._percentile(snips_samples, 0.025) if snips_samples else None,
+            "snips_block_ci95_high": self._percentile(snips_samples, 0.975) if snips_samples else None,
         }
 
-    def result(self, dataset: str) -> dict[str, int | float | str]:
+    def result(self, dataset: str) -> dict[str, int | float | str | None]:
         n = self.ips.count
         low, high = self.dr.ci95
         block_intervals = self._block_bootstrap(dataset)
@@ -333,7 +330,7 @@ class OPEAccumulator:
             "policy": self.name,
             "rows": n,
             "ips": self.ips.mean,
-            "snips": self.snips_reward_sum / self.weight_sum if self.weight_sum else 0.0,
+            "snips": self.snips_reward_sum / self.weight_sum if self.weight_sum > 0.0 else None,
             "dr": self.dr.mean,
             "dr_ci95_low": low,
             "dr_ci95_high": high,
@@ -361,7 +358,7 @@ def paired_block_difference(
     target: OPEAccumulator,
     baseline: OPEAccumulator,
     dataset: str,
-) -> dict[str, float]:
+) -> dict[str, float | None]:
     """Paired temporal block-bootstrap CI for target-minus-baseline DR."""
     target._flush_block()
     baseline._flush_block()
@@ -370,6 +367,8 @@ def paired_block_difference(
     if any(a[0] != b[0] for a, b in zip(target.blocks, baseline.blocks)):
         raise ValueError("Policy temporal blocks must have matching row counts.")
     observed = target.dr.mean - baseline.dr.mean
+    if len(target.blocks) < 2:
+        return {"estimate": observed, "ci95_low": None, "ci95_high": None}
     seed = 20261215 + sum(
         (index + 1) * ord(char)
         for index, char in enumerate(f"{dataset}|{target.name}-{baseline.name}")
@@ -622,8 +621,10 @@ def run(
     metadata = {
         "training_behavior": "random",
         "training_rows": trained,
-        "random_holdout_rows": eval_rows,
-        "bts_evaluation_rows": eval_rows,
+        "requested_random_holdout_rows": eval_rows,
+        "random_holdout_rows": random_results[0]["rows"],
+        "requested_bts_evaluation_rows": eval_rows,
+        "bts_evaluation_rows": bts_results[0]["rows"],
         "arms": len(items),
         "model": "online logistic reward model + NOVARA action ranking",
         "ope_estimators": ["IPS", "SNIPS", "DR", "direct method", "clipped IPS/SNIPS"],
