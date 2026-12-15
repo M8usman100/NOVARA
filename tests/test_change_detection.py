@@ -53,6 +53,18 @@ class ChangeDetectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ChangeDetectionNovaraPolicy(3, delta=10 ** 1000)
 
+    def test_arm_count_and_feedback_index_validation(self):
+        with self.assertRaises(TypeError):
+            ChangeDetectionNovaraPolicy(True)
+        with self.assertRaises(ValueError):
+            ChangeDetectionNovaraPolicy(0)
+        policy = ChangeDetectionNovaraPolicy(3)
+        for arm in (-1, 3):
+            with self.assertRaises(ValueError):
+                policy.update(arm, 0.5)
+        with self.assertRaises(TypeError):
+            policy.update(True, 0.5)
+
     def test_experiment_trial_is_reproducible(self):
         scenario = make_scenarios(100)[3]
         first = run_trial(scenario, "novara_change_detection", seed=23)
