@@ -36,6 +36,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             exploration=0.0, peer_weight=0.0, novelty_weight=0.0, cost_weight=0.0
         )
         engine.observe("ctx", "a", 0.8, predicted_reward=0.4)
+        self.store.append("ctx", "a", 0.8, predicted_reward=0.4)
         candidate = Candidate("a", predicted_reward=0.5)
         decision = engine.choose("ctx", [candidate])
         self.assertAlmostEqual(decision.predicted_reward, 0.9)
