@@ -297,6 +297,7 @@ class OPEAccumulator:
         dr_samples: list[float] = []
         ips_samples: list[float] = []
         snips_samples: list[float] = []
+        undefined_snips_replicate = False
         block_count = len(self.blocks)
         for _ in range(self.bootstrap_replicates):
             count = 0
@@ -312,12 +313,14 @@ class OPEAccumulator:
             ips_samples.append(ips_sum / count)
             if weight_sum > 0.0:
                 snips_samples.append(reward_sum / weight_sum)
+            else:
+                undefined_snips_replicate = True
         return {
             "dr_block_ci95_low": self._percentile(dr_samples, 0.025),
             "dr_block_ci95_high": self._percentile(dr_samples, 0.975),
             "ips_block_ci95_low": self._percentile(ips_samples, 0.025),
             "ips_block_ci95_high": self._percentile(ips_samples, 0.975),
-            "snips_block_ci95_low": self._percentile(snips_samples, 0.025) if snips_samples else None,
+            "snips_block_ci95_low": self._percentile(snips_samples, 0.025) if snips_samples and not undefined_snips_replicate else None,
             "snips_block_ci95_high": self._percentile(snips_samples, 0.975) if snips_samples else None,
         }
 
@@ -515,7 +518,7 @@ def evaluate_stream(
     epsilon: float = 0.1,
     block_size: int = 1_000,
     bootstrap_replicates: int = 2_000,
-) -> list[dict[str, int | float | str]]:
+) -> list[dict[str, int | float | str | None]]:
     n_actions = len(item_context)
     policies = {
         name: OPEAccumulator(
@@ -620,6 +623,7 @@ def run(
         writer.writerows(results)
     metadata = {
         "training_behavior": "random",
+        "requested_training_rows": train_rows,
         "training_rows": trained,
         "requested_random_holdout_rows": eval_rows,
         "random_holdout_rows": random_results[0]["rows"],
