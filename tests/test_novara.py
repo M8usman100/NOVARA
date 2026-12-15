@@ -148,6 +148,31 @@ class NovaraTests(unittest.TestCase):
         self.assertTrue(all(value >= 0.2 / 3 for value in probabilities))
         self.assertEqual([item.action for item in distribution], ["a", "b", "c"])
 
+    def test_greedy_mixture_allocates_exploitation_mass_to_best_action(self):
+        policy = AdaptivePolicy(
+            exploration_floor=0.2, strategy="greedy_mixture"
+        )
+        distribution = policy.distribution("ctx", [
+            Candidate("best", 0.9), Candidate("other", 0.2),
+        ])
+        self.assertAlmostEqual(distribution[0].probability, 0.9)
+        self.assertAlmostEqual(distribution[1].probability, 0.1)
+
+    def test_greedy_mixture_splits_exploitation_mass_across_ties(self):
+        policy = AdaptivePolicy(
+            exploration_floor=0.2, strategy="greedy_mixture"
+        )
+        distribution = policy.distribution("ctx", [
+            Candidate("a", 0.5), Candidate("b", 0.5), Candidate("c", 0.1),
+        ])
+        self.assertAlmostEqual(distribution[0].probability, 0.4)
+        self.assertAlmostEqual(distribution[1].probability, 0.4)
+        self.assertAlmostEqual(distribution[2].probability, 0.2 / 3)
+
+    def test_policy_rejects_unknown_strategy(self):
+        with self.assertRaisesRegex(ValueError, "strategy"):
+            AdaptivePolicy(strategy="unknown")
+
     def test_policy_distribution_rejects_duplicate_actions(self):
         with self.assertRaisesRegex(ValueError, "unique"):
             AdaptivePolicy().distribution("ctx", [
