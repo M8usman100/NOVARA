@@ -97,9 +97,9 @@ class AgreementGateTests(unittest.TestCase):
 
     def test_invalid_configuration(self):
         with self.assertRaises(ValueError):
-            AgreementGatedContextPolicy(self.groups, min_donor_observations=0)
+            AgreementGatedContextPolicy(self.groups, target_contexts=("target",), min_donor_observations=0)
         with self.assertRaises(ValueError):
-            AgreementGatedContextPolicy(self.groups, max_transfer_weight=1.1)
+            AgreementGatedContextPolicy(self.groups, target_contexts=("target",), max_transfer_weight=1.1)
 
 
 if __name__ == "__main__":
