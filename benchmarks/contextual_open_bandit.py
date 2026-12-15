@@ -11,6 +11,7 @@ import csv
 import io
 import json
 import math
+import random
 import statistics
 import zipfile
 from dataclasses import dataclass
@@ -185,8 +186,26 @@ class OnlineMoments:
 
 
 class OPEAccumulator:
-    def __init__(self, name: str) -> None:
+    def __init__(
+        self,
+        name: str,
+        *,
+        block_size: int = 1_000,
+        bootstrap_replicates: int = 2_000,
+    ) -> None:
+        if block_size < 2:
+            raise ValueError("block_size must be at least 2.")
+        if bootstrap_replicates < 100:
+            raise ValueError("bootstrap_replicates must be at least 100.")
         self.name = name
+        self.block_size = block_size
+        self.bootstrap_replicates = bootstrap_replicates
+        self.blocks: list[tuple[int, float, float, float, float]] = []
+        self._block_count = 0
+        self._block_dr = 0.0
+        self._block_ips = 0.0
+        self._block_reward_weighted = 0.0
+        self._block_weight = 0.0
         self.ips = OnlineMoments()
         self.dr = OnlineMoments()
         self.direct = OnlineMoments()
@@ -225,10 +244,90 @@ class OPEAccumulator:
             self.support += 1
             if reward:
                 self.matched_clicks += 1
+        self._block_count += 1
+        self._block_dr += dr_value
+        self._block_ips += ips_value
+        self._block_reward_weighted += ips_value
+        self._block_weight += weight
+        if self._block_count == self.block_size:
+            self._flush_block()
+
+    def _flush_block(self) -> None:
+        if self._block_count:
+            self.blocks.append((
+                self._block_count,
+                self._block_dr,
+                self._block_ips,
+                self._block_reward_weighted,
+                self._block_weight,
+            ))
+            self._block_count = 0
+            self._block_dr = 0.0
+            self._block_ips = 0.0
+            self._block_reward_weighted = 0.0
+            self._block_weight = 0.0
+
+    @staticmethod
+    def _percentile(values: list[float], probability: float) -> float:
+        ordered = sorted(values)
+        position = (len(ordered) - 1) * probability
+        lower = math.floor(position)
+        upper = math.ceil(position)
+        if lower == upper:
+            return ordered[lower]
+        fraction = position - lower
+        return ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
+
+    def _block_bootstrap(self, dataset: str) -> dict[str, float]:
+        self._flush_block()
+        if len(self.blocks) < 2:
+            return {
+                "dr_block_ci95_low": self.dr.mean,
+                "dr_block_ci95_high": self.dr.mean,
+                "ips_block_ci95_low": self.ips.mean,
+                "ips_block_ci95_high": self.ips.mean,
+                "snips_block_ci95_low": (
+                    self.snips_reward_sum / self.weight_sum if self.weight_sum else 0.0
+                ),
+                "snips_block_ci95_high": (
+                    self.snips_reward_sum / self.weight_sum if self.weight_sum else 0.0
+                ),
+            }
+        seed = 20261215 + sum(
+            (index + 1) * ord(char)
+            for index, char in enumerate(f"{dataset}|{self.name}")
+        )
+        rng = random.Random(seed)
+        dr_samples: list[float] = []
+        ips_samples: list[float] = []
+        snips_samples: list[float] = []
+        block_count = len(self.blocks)
+        for _ in range(self.bootstrap_replicates):
+            count = 0
+            dr_sum = ips_sum = reward_sum = weight_sum = 0.0
+            for _ in range(block_count):
+                block = self.blocks[rng.randrange(block_count)]
+                count += block[0]
+                dr_sum += block[1]
+                ips_sum += block[2]
+                reward_sum += block[3]
+                weight_sum += block[4]
+            dr_samples.append(dr_sum / count)
+            ips_samples.append(ips_sum / count)
+            snips_samples.append(reward_sum / weight_sum if weight_sum else 0.0)
+        return {
+            "dr_block_ci95_low": self._percentile(dr_samples, 0.025),
+            "dr_block_ci95_high": self._percentile(dr_samples, 0.975),
+            "ips_block_ci95_low": self._percentile(ips_samples, 0.025),
+            "ips_block_ci95_high": self._percentile(ips_samples, 0.975),
+            "snips_block_ci95_low": self._percentile(snips_samples, 0.025),
+            "snips_block_ci95_high": self._percentile(snips_samples, 0.975),
+        }
 
     def result(self, dataset: str) -> dict[str, int | float | str]:
         n = self.ips.count
         low, high = self.dr.ci95
+        block_intervals = self._block_bootstrap(dataset)
         return {
             "dataset": dataset,
             "policy": self.name,
@@ -238,6 +337,9 @@ class OPEAccumulator:
             "dr": self.dr.mean,
             "dr_ci95_low": low,
             "dr_ci95_high": high,
+            **block_intervals,
+            "bootstrap_block_size": self.block_size,
+            "bootstrap_blocks": len(self.blocks),
             "direct_method": self.direct.mean,
             "effective_sample_size": (
                 self.weight_sum * self.weight_sum / self.weight_sq_sum
@@ -374,10 +476,15 @@ def evaluate_stream(
     engine: AdaptiveDecisionEngine,
     item_context: list[dict[str, str]],
     epsilon: float = 0.1,
+    block_size: int = 1_000,
+    bootstrap_replicates: int = 2_000,
 ) -> list[dict[str, int | float | str]]:
     n_actions = len(item_context)
     policies = {
-        name: OPEAccumulator(name)
+        name: OPEAccumulator(
+            name, block_size=block_size,
+            bootstrap_replicates=bootstrap_replicates,
+        )
         for name in ("random", "contextual_greedy", "contextual_epsilon_greedy", "contextual_novara")
     }
     prepared_items = model.prepare_items(item_context)
@@ -431,6 +538,8 @@ def run(
     train_rows: int,
     eval_rows: int,
     output: Path,
+    block_size: int = 1_000,
+    bootstrap_replicates: int = 2_000,
 ) -> list[dict[str, int | float | str]]:
     if train_rows < 1 or eval_rows < 1:
         raise ValueError("train_rows and eval_rows must be positive.")
@@ -440,10 +549,12 @@ def run(
         random_results = evaluate_stream(
             archive, "random", skip=train_rows, limit=eval_rows,
             model=model, engine=engine, item_context=items,
+            block_size=block_size, bootstrap_replicates=bootstrap_replicates,
         )
         bts_results = evaluate_stream(
             archive, "bts", skip=0, limit=eval_rows,
             model=model, engine=engine, item_context=items,
+            block_size=block_size, bootstrap_replicates=bootstrap_replicates,
         )
     results = random_results + bts_results
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -460,7 +571,16 @@ def run(
         "model": "online logistic reward model + NOVARA action ranking",
         "ope_estimators": ["IPS", "SNIPS", "DR", "direct method", "clipped IPS/SNIPS"],
         "importance_weight_cap": 20.0,
-        "note": "Row-level normal CIs do not account for repeated-user/time clustering.",
+        "temporal_block_bootstrap": {
+            "method": "non-overlapping contiguous impression blocks",
+            "block_size": block_size,
+            "replicates": bootstrap_replicates,
+            "seed": "deterministic per split and policy",
+        },
+        "note": (
+            "Temporal block bootstrap accounts for local serial dependence at the "
+            "chosen block length; it does not account for repeated-user clustering."
+        ),
     }
     output.with_suffix(".json").write_text(
         json.dumps(metadata, indent=2) + "\n", encoding="utf-8"
@@ -474,15 +594,20 @@ def main() -> None:
     parser.add_argument("--train-rows", type=int, default=500_000)
     parser.add_argument("--eval-rows", type=int, default=500_000)
     parser.add_argument("--output", type=Path, default=Path("open-bandit-contextual.csv"))
+    parser.add_argument("--block-size", type=int, default=1_000)
+    parser.add_argument("--bootstrap-replicates", type=int, default=2_000)
     args = parser.parse_args()
     results = run(
         args.zip, train_rows=args.train_rows,
         eval_rows=args.eval_rows, output=args.output,
+        block_size=args.block_size,
+        bootstrap_replicates=args.bootstrap_replicates,
     )
     for row in results:
         print(
             f"{row['dataset']:8} {row['policy']:28} "
-            f"DR={row['dr']:.5f} [{row['dr_ci95_low']:.5f}, {row['dr_ci95_high']:.5f}] "
+            f"DR={row['dr']:.5f} "
+            f"[block CI {row['dr_block_ci95_low']:.5f}, {row['dr_block_ci95_high']:.5f}] "
             f"SNIPS={row['snips']:.5f} ESS={row['effective_sample_size']:.0f} "
             f"max_w={row['max_importance_weight']:.2f}"
         )
