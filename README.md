@@ -96,3 +96,16 @@ The completed eight-scenario synthetic benchmark shows that legacy NOVARA beats 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Optional SQLite persistence
+
+The core engine remains in-memory. Installations can opt into the standard-library
+`SQLiteExperienceStore` adapter to persist measured observations and rebuild an
+engine after restart. It uses an append-only event log, schema versioning, WAL,
+and per-operation connections. For safety, stored context/action keys are limited
+to `None`, booleans, integers, finite floats, and strings; arbitrary objects are
+never pickled. Engine hyperparameters must be supplied again during recovery.
+
+See [SQLite persistence documentation](docs/persistence.md) for the API and
+storage limitations. This adapter does not make the core engine thread-safe.
