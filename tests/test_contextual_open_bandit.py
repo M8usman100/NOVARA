@@ -141,7 +141,9 @@ class ContextualOpenBanditTests(unittest.TestCase):
             probability=0.0, logging_probability=1.0, reward=1,
             q_logged=0.5, q_policy=0.5,
         )
-        self.assertIsNone(acc.result("random")["snips"])
+        result = acc.result("random")
+        self.assertIsNone(result["snips"])
+        self.assertIsNone(result["clipped_snips_20"])
 
     def test_paired_bootstrap_ci_undefined_with_one_block(self):
         target = OPEAccumulator("target", block_size=10, bootstrap_replicates=100)
