@@ -108,7 +108,13 @@ class AgreementGatedContextPolicy:
                 action: self._local.get((donor, action), _Aggregate())
                 for action in actions
             }
-            if sum(item.count for item in evidence.values()) >= self.min_donor_observations:
+            # A total-count threshold is unsafe: one arm can be ranked from
+            # only a handful of selected observations. Require balanced
+            # evidence for every candidate before trusting a donor ranking.
+            if all(
+                evidence[action].count >= self.min_donor_observations
+                for action in actions
+            ):
                 donors[donor] = evidence
         if len(donors) < self.min_agreeing_donors:
             return None
@@ -118,6 +124,7 @@ class AgreementGatedContextPolicy:
             ranked = sorted(
                 ((stats.mean, action) for action, stats in evidence.items()
                  if stats.count),
+                key=lambda item: item[0],
                 reverse=True,
             )
             if len(ranked) < 2:
@@ -126,29 +133,50 @@ class AgreementGatedContextPolicy:
                 winners.append(ranked[0][1])
         if len(winners) < self.min_agreeing_donors:
             return None
-        winner = max(set(winners), key=winners.count)
+        # max() preserves first-seen order on ties; avoid set iteration so
+        # identical data always produces the same gate decision.
+        winner = max(winners, key=winners.count)
         if winners.count(winner) < self.min_agreeing_donors:
             return None
 
+        # Do not let dissenting donors dilute or distort the consensus prior.
+        agreeing_donors = [
+            evidence for evidence in donors.values()
+            if self._ranked_winner(evidence) == winner
+        ]
         pooled = {}
         for action in actions:
             samples = [
-                evidence[action] for evidence in donors.values()
+                evidence[action] for evidence in agreeing_donors
                 if evidence[action].count
             ]
             count = sum(item.count for item in samples)
             pooled[action] = (
                 sum(item.total for item in samples) / count if count else 0.0
             )
-        ordered = sorted(pooled.items(), key=lambda item: item[1], reverse=True)
+        ordered = sorted(
+            pooled.items(), key=lambda item: item[1], reverse=True
+        )
         if len(ordered) < 2 or ordered[0][0] != winner:
             return None
         if ordered[0][1] - ordered[1][1] < self.min_margin:
             return None
         return pooled, sum(
-            evidence[winner].count for donor, evidence in donors.items()
-            if donor in self.context_groups and evidence[winner].count
+            evidence[winner].count for evidence in agreeing_donors
         )
+
+    def _ranked_winner(self, evidence: Mapping[Hashable, _Aggregate]):
+        ranked = sorted(
+            ((stats.mean, action) for action, stats in evidence.items()
+             if stats.count),
+            key=lambda item: item[0],
+            reverse=True,
+        )
+        if len(ranked) < 2:
+            return None
+        if ranked[0][0] - ranked[1][0] < self.min_margin:
+            return None
+        return ranked[0][1]
 
     def choose(
         self,
