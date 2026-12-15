@@ -20,6 +20,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "novara.py"
       - "benchmarks/contextual_open_bandit.py"
       - ".github/workflows/open-bandit-full.yml"
 
