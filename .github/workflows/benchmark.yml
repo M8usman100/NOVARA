@@ -7,12 +7,14 @@ on:
     paths:
       - "benchmarks/runner.py"
       - "novara.py"
+      - "README.md"
       - ".github/workflows/benchmark.yml"
   push:
     branches: [main]
     paths:
       - "benchmarks/runner.py"
       - "novara.py"
+      - "README.md"
       - ".github/workflows/benchmark.yml"
 
 permissions:
