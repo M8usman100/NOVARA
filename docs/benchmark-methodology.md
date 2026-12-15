@@ -22,7 +22,7 @@ This benchmark compares legacy deterministic NOVARA, stochastic NOVARA v2, three
 
 - **Feedback:** each policy sees only the reward from the arm it selected. True expected rewards are held by the simulator and are not passed to policy objects.
 - **Prior:** both NOVARA versions and legacy ablations receive the same constant prediction (0.5) for every arm. They do not receive hidden arm means.
-- **NOVARA v2:** uses a 10% uniform probability floor across all arms and samples from the remaining 90% according to a stable softmax of the single-action engine scores. It excludes observational peer lift from stochastic ranking. The policy receives only selected-arm rewards, just like the other policies.
+- **NOVARA v2:** the softmax strategy uses a 10% uniform probability floor across all feasible arms and converts the full legacy engine scores—including observational peer lift—into a stable softmax distribution. The experimental greedy-mixture strategy assigns the same uniform floor and allocates the remaining probability mass to the highest-scoring action(s), splitting it across exact ties. Both strategies receive only selected-arm rewards. Peer lift is observational and may be selection-biased.
 - **Paired comparisons:** the runner reports matched-seed regret differences against both legacy NOVARA and NOVARA v2.
 - **Peer lift:** each observed feasible action is compared against the mean reward of the other observed feasible actions; the action itself is excluded from its peer baseline.
 - **Ablations:** `novara_no_exploration` sets exploration to zero; `novara_no_peer_lift` sets peer weight to zero; `novara_no_novelty` sets novelty weight to zero. All remaining defaults are unchanged.
