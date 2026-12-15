@@ -19,7 +19,7 @@ The workflow streams the official ZIP without extracting the full archive.
 
 The contextual reward model shares weights across users and items. It uses categorical user features, item ID and item attributes, position, user-item affinity, and two user/item categorical interactions. It is a compact, dependency-free research baseline, not a claim of state-of-the-art recommendation quality.
 
-The NOVARA v2 evaluation uses a probability-producing policy over the learned per-position action statistics. It combines the engine's calibrated prediction, uncertainty bonus, novelty, and cost penalty through a numerically stable softmax, then mixes in a 10% uniform exploration floor. Every feasible action therefore has non-zero probability. The probability floor is important for off-policy support; it does not by itself guarantee low-variance estimates when the logging policy assigns tiny propensities.
+The NOVARA v2 evaluation uses a probability-producing policy over the learned per-position action statistics. It combines the engine's calibrated prediction, uncertainty bonus, novelty, and cost penalty through a numerically stable softmax, then mixes in a strictly positive uniform exploration floor (10% by default). The constructor rejects a zero floor because it would invalidate the non-zero-support guarantee. The probability floor is important for off-policy support; it does not by itself guarantee low-variance estimates when the logging policy assigns tiny propensities.
 
 The stochastic policy deliberately excludes peer-relative lift. Peer lift is an observational comparison that can amplify exposure and selection bias. The legacy deterministic `choose()` API remains available for compatibility. Use `AdaptivePolicy.distribution()` when exact action probabilities are required, and `AdaptivePolicy.sample()` when selecting an action online; the returned result includes the selected action's probability.
 
@@ -40,10 +40,10 @@ The evaluator now calculates 95% percentile intervals with a deterministic tempo
 
 - Consecutive impressions are grouped into non-overlapping blocks of 1,000 rows by default.
 - Each bootstrap replicate resamples whole blocks, preserving within-block temporal dependence.
-- DR, IPS, and SNIPS receive block-bootstrap intervals.
+- DR, IPS, and SNIPS receive block-bootstrap intervals when at least two blocks are available. With fewer than two blocks, interval fields are undefined (`null` in JSON and blank in CSV), rather than reporting a misleading zero-width interval.
 - NOVARA-minus-Random and NOVARA-minus-Greedy DR differences receive paired block-bootstrap intervals using the same resampled time blocks for both policies.
-- The NOVARA v2 policy assigns at least 10% / number-of-feasible-actions probability to each feasible action by default, improving support relative to deterministic NOVARA.
-- Defaults are 2,000 replicates. The block size and replicate count can be changed with `--block-size` and `--bootstrap-replicates`.
+- The NOVARA v2 policy requires a positive exploration floor and assigns at least `exploration_floor / number_of_feasible_actions` probability to each feasible action.
+- Defaults are 2,000 replicates. If a dataset split yields fewer than two blocks, block-bootstrap intervals are reported as undefined. Metadata records both requested and actually processed row counts. The block size and replicate count can be changed with `--block-size` and `--bootstrap-replicates`.
 
 This addresses local serial dependence at the selected block length. It does not account for repeated-user clustering because the released event fields used by this evaluator do not provide a stable user identifier. Results should also be checked for sensitivity to block length; a single block-size choice is not definitive.
 
@@ -92,7 +92,7 @@ The first report is retained as the workflow artifact `novara-contextual-open-ba
 
 ## Interpretation limits
 
-- The target policy is fixed after training; evaluation rows are not used for model updates or parameter tuning. NOVARA v2 uses a stochastic distribution with a 10% uniform floor; this is a policy design choice, not a guarantee of unbiased estimates or a demonstrated reward improvement.
+- The target policy is fixed after training; evaluation rows are not used for model updates or parameter tuning. NOVARA v2 uses a stochastic distribution with a strictly positive 10% uniform floor by default; this is a policy design choice, not a guarantee of unbiased estimates or a demonstrated reward improvement.
 - IPS and SNIPS can have high variance when logging propensities are small. Always inspect ESS, maximum importance weight, and support.
 - DR depends on the reward model. A low-variance estimate is not proof that the model is correctly specified.
 - Temporal block bootstrap does not eliminate unmeasured confounding, model misspecification, or lack of policy overlap.
