@@ -70,6 +70,22 @@ Contexts and actions must be hashable. Numeric inputs must be finite real number
 
 The engine stores state in memory only. It is not thread-safe and does not persist observations. `report` is read-only; considering a candidate does not create history for it.
 
+## Optional monitoring
+
+`NOVARAMonitor` wraps the engine and records bounded decision/reward history, cumulative reward and prediction-error means, actual `choose`/`observe` call latency, and failed-operation counts. It does not change scoring or learning behavior.
+
+```python
+from novara import AdaptiveDecisionEngine, Candidate
+from novara_monitor import NOVARAMonitor
+
+monitor = NOVARAMonitor(AdaptiveDecisionEngine(), history_limit=500)
+decision = monitor.choose("level-1", [Candidate("red", 0.6)])
+monitor.observe("level-1", decision.action, reward=0.8, predicted_reward=0.6)
+print(monitor.report())
+```
+
+See [monitoring documentation](docs/monitoring.md) for metric definitions and limitations.
+
 ## Benchmarks
 
 Run tests and the reproducible stationary/drifting bandit benchmarks:
