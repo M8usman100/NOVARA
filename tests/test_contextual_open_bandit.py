@@ -8,6 +8,7 @@ from benchmarks.contextual_open_bandit import (
     OPEAccumulator,
     evaluate_stream,
     load_item_context,
+    paired_block_difference,
     run,
     validate_event,
 )
@@ -98,6 +99,26 @@ class ContextualOpenBanditTests(unittest.TestCase):
         )
         self.assertEqual(first["bootstrap_block_size"], 2)
         self.assertEqual(first["bootstrap_blocks"], 4)
+
+    def test_paired_block_bootstrap_compares_policies_on_same_time_blocks(self):
+        target = OPEAccumulator(
+            "target", block_size=2, bootstrap_replicates=200
+        )
+        baseline = OPEAccumulator(
+            "baseline", block_size=2, bootstrap_replicates=200
+        )
+        for reward in (1, 1, 0, 0, 1, 1, 0, 0):
+            target.add(
+                probability=1.0, logging_probability=1.0, reward=reward,
+                q_logged=0.5, q_policy=0.5,
+            )
+            baseline.add(
+                probability=1.0, logging_probability=1.0, reward=0,
+                q_logged=0.5, q_policy=0.5,
+            )
+        result = paired_block_difference(target, baseline, "random")
+        self.assertAlmostEqual(result["estimate"], 0.5)
+        self.assertLessEqual(result["ci95_low"], result["ci95_high"])
 
     def test_full_pipeline_streams_zip_and_writes_reports(self):
         with tempfile.TemporaryDirectory() as directory:
