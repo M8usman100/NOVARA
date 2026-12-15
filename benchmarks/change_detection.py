@@ -132,11 +132,19 @@ def run_benchmarks(seeds: int, horizon: int, output: Path) -> list[dict]:
             for name in ("novara", "novara_change_detection"):
                 rows.append(run_trial(scenario, name, seed))
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("w", newline="", encoding="utf-8") as handle:
+    write_csv(output, rows)
+    write_csv(output.with_name("change-detection-summary.csv"), summarize(rows))
+    write_csv(output.with_name("change-detection-paired.csv"), paired_comparisons(rows))
+    return rows
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    if not rows:
+        raise ValueError("Cannot write an empty result set")
+    with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    return rows
 
 
 def summarize(rows: list[dict]) -> list[dict]:
@@ -147,15 +155,53 @@ def summarize(rows: list[dict]) -> list[dict]:
     for (scenario, policy), group in sorted(groups.items()):
         regrets = [float(row["cumulative_regret"]) for row in group]
         detections = [int(row["detection_count"]) for row in group]
+        mean = statistics.fmean(regrets)
+        se = statistics.stdev(regrets) / math.sqrt(len(regrets))
         result.append({
             "scenario": scenario,
             "policy": policy,
             "trials": len(group),
-            "mean_regret": statistics.fmean(regrets),
+            "mean_regret": mean,
+            "regret_ci95_low": mean - 1.96 * se,
+            "regret_ci95_high": mean + 1.96 * se,
             "mean_detections": statistics.fmean(detections),
             "seeds_with_detection": sum(value > 0 for value in detections),
         })
     return result
+
+
+def paired_comparisons(rows: list[dict]) -> list[dict]:
+    """Positive regret difference means change detection is worse than legacy."""
+    grouped = {
+        (str(row["scenario"]), str(row["policy"]), int(row["seed"])):
+        float(row["cumulative_regret"])
+        for row in rows
+    }
+    results = []
+    scenarios = sorted({key[0] for key in grouped})
+    for scenario in scenarios:
+        seeds = sorted(
+            seed for name, policy, seed in grouped
+            if name == scenario and policy == "novara"
+            and (scenario, "novara_change_detection", seed) in grouped
+        )
+        if len(seeds) < 2:
+            continue
+        differences = [
+            grouped[(scenario, "novara_change_detection", seed)]
+            - grouped[(scenario, "novara", seed)]
+            for seed in seeds
+        ]
+        mean = statistics.fmean(differences)
+        se = statistics.stdev(differences) / math.sqrt(len(differences))
+        results.append({
+            "scenario": scenario,
+            "paired_trials": len(seeds),
+            "mean_regret_difference_change_minus_legacy": mean,
+            "ci95_low": mean - 1.96 * se,
+            "ci95_high": mean + 1.96 * se,
+        })
+    return results
 
 
 def main() -> None:
@@ -169,10 +215,17 @@ def main() -> None:
         print(
             f"{row['scenario']:24} {row['policy']:24} "
             f"regret={row['mean_regret']:.2f} "
+            f"95% CI=[{row['regret_ci95_low']:.2f}, {row['regret_ci95_high']:.2f}] "
             f"mean_detections={row['mean_detections']:.2f} "
             f"seeds_detected={row['seeds_with_detection']}/{row['trials']}"
         )
-    print(f"CSV written to: {args.output}")
+    for row in paired_comparisons(rows):
+        print(
+            f"PAIRED {row['scenario']:24} "
+            f"change-minus-legacy={row['mean_regret_difference_change_minus_legacy']:.2f} "
+            f"95% CI=[{row['ci95_low']:.2f}, {row['ci95_high']:.2f}]"
+        )
+    print(f"CSV files written beside: {args.output}")
 
 
 if __name__ == "__main__":
