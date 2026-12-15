@@ -18,9 +18,9 @@ def run_once(
     monitor: NOVARAMonitor,
     context: str,
     candidates: Iterable[Candidate],
-    execute: Callable[[str], float],
+    execute: Callable[[str, str], float],
 ) -> tuple[str, Decision, float]:
-    """Run one decision with a durable ID before the external action starts."""
+    """Run one decision; pass its durable ID to the executor as an idempotency key."""
     options = list(candidates)
     decision = monitor.choose(context, options)
     original_prediction = next(
@@ -28,14 +28,15 @@ def run_once(
         if item.action == decision.action
     )
 
-    # Persist the correlation ID before executing anything with side effects.
+    # Persist the correlation/idempotency key before external side effects.
     decision_id = store.record_decision(
         context, decision, predicted_reward=original_prediction
     )
 
-    # If execution raises or the process stops here, the pending ID remains
-    # available for reconciliation through store.pending_decisions().
-    reward = execute(decision.action)
+    # The executor should use decision_id as its idempotency key when supported.
+    # If execution raises or the process stops here, the ID remains pending for
+    # application-level reconciliation through store.pending_decisions().
+    reward = execute(decision.action, decision_id)
 
     # Persist first. If the process stops before monitor.observe(), rebuilding
     # the engine from SQLite on restart restores the measured feedback.
@@ -69,7 +70,7 @@ def main() -> None:
     measured_outcomes = {"route-a": 0.72, "route-b": 0.64}
     decision_id, decision, reward = run_once(
         store, monitor, "demo-context", candidates,
-        execute=lambda action: measured_outcomes[action],
+        execute=lambda action, idempotency_key: measured_outcomes[action],
     )
 
     print("decision_id:", decision_id)
