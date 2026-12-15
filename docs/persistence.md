@@ -57,19 +57,35 @@ A decision can be persisted before its reward is known. Pass the selected
 `record_decision()`; the returned UUID is the correlation ID to retain with the
 application's request, game round, job, or transaction.
 
+**Prediction calibration:** `Decision.predicted_reward` is the engine's
+calibrated prediction, while `Candidate.predicted_reward` is the original
+caller-supplied estimate. To preserve prediction-bias learning after feedback
+replay, pass the original estimate explicitly to `record_decision()`:
+
 ```python
+candidates = list(candidates)  # Preserve the selected candidate for correlation.
 decision = engine.choose("level-1", candidates)
-decision_id = store.record_decision("level-1", decision)
+original_prediction = next(
+    item.predicted_reward for item in candidates
+    if item.action == decision.action
+)
+decision_id = store.record_decision(
+    "level-1", decision, predicted_reward=original_prediction
+)
 
 # Later, including after process restart:
 store.record_feedback(decision_id, reward=0.82)
 ```
 
+The optional `predicted_reward` argument defaults to the calibrated decision
+value for backward compatibility. New integrations should pass the original
+candidate prediction.
+
 `record_feedback` atomically inserts the observation and marks the decision as
 observed. Unknown IDs are rejected, and duplicate feedback is rejected rather
 than counted twice. Pending decisions can be inspected with
 `pending_decisions()`. Feedback may arrive in any order; each reward is joined
-to its original context, action, and predicted reward by the decision ID.
+to its original context, action, and prediction by the decision ID.
 
 The store does not expire pending decisions automatically. The calling
 application owns timeout, cancellation, and retry policy. The decision ID must
