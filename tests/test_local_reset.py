@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from benchmarks.local_reset import (
-    _ArmCusum, VarianceAwareLocalResetPolicy, run_benchmarks, run_trial,
+    _ArmCusum, ConservativeLocalResetPolicy, run_benchmarks, run_trial,
 )
 from benchmarks.runner import make_scenarios
 
@@ -34,7 +34,7 @@ class LocalResetTests(unittest.TestCase):
         self.assertIn(True, alarms)
 
     def test_arm_local_reset_preserves_other_arm_statistics(self):
-        policy = VarianceAwareLocalResetPolicy(3, threshold=0.1, min_observations=2)
+        policy = ConservativeLocalResetPolicy(3, threshold=0.1, min_observations=2)
         policy.engine.observe(policy.context, 1, 0.4, predicted_reward=0.5)
         policy.engine.observe(policy.context, 2, 0.6, predicted_reward=0.5)
         policy.update(0, 0.0)
@@ -44,16 +44,16 @@ class LocalResetTests(unittest.TestCase):
         self.assertEqual(policy.engine.report(policy.context, 0)["count"], 1)
 
     def test_rewards_must_be_bounded(self):
-        policy = VarianceAwareLocalResetPolicy(2)
+        policy = ConservativeLocalResetPolicy(2)
         with self.assertRaises(ValueError):
             policy.update(0, 1.1)
 
     def test_invalid_arm_count_and_index(self):
         with self.assertRaises(TypeError):
-            VarianceAwareLocalResetPolicy(True)
+            ConservativeLocalResetPolicy(True)
         with self.assertRaises(ValueError):
-            VarianceAwareLocalResetPolicy(0)
-        policy = VarianceAwareLocalResetPolicy(2)
+            ConservativeLocalResetPolicy(0)
+        policy = ConservativeLocalResetPolicy(2)
         with self.assertRaises(ValueError):
             policy.update(2, 0.5)
 
