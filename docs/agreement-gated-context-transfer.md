@@ -9,10 +9,10 @@ negative transfer when grouped contexts have opposing action rankings.
 ## Gate
 
 This research-only policy requires at least two donor contexts in the same
-caller-declared group. Each donor must have at least the configured minimum
-number of observations and independently rank the same action first by at
-least the configured empirical reward margin. The pooled donor ranking must
-also agree and clear that margin. Otherwise, the wrapper delegates unchanged
+caller-declared group. Each donor must have at least the configured minimum number of observations
+for every candidate action (not merely in total) and independently rank the
+same action first by at least the configured empirical reward margin. Only agreeing donors contribute to the pooled ranking, which must also agree
+and clear that margin. Otherwise, the wrapper delegates unchanged
 to the legacy NOVARA engine.
 
 When the gate opens, the pooled empirical means adjust supplied candidate
