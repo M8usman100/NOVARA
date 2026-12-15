@@ -54,6 +54,21 @@ class AgreementGateTests(unittest.TestCase):
         )
         self.assertEqual(decision.action, 1)
 
+    def test_recipient_contexts_are_never_used_as_donors(self):
+        groups = {"a": "g", "target": "g", "target2": "g"}
+        policy = AgreementGatedContextPolicy(
+            groups, target_contexts=("target", "target2")
+        )
+        self._train(policy, "a", 1)
+        self._train(policy, "target2", 1)
+        expected = AdaptiveDecisionEngine().choose(
+            "target", [Candidate(0, .5), Candidate(1, .5)]
+        )
+        self.assertEqual(
+            policy.choose("target", [Candidate(0, .5), Candidate(1, .5)]),
+            expected,
+        )
+
     def test_donor_contexts_never_receive_transfer(self):
         policy = AgreementGatedContextPolicy(
             self.groups, target_contexts=("target",)
