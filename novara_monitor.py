@@ -2,19 +2,27 @@
 from __future__ import annotations
 
 from collections import deque
-from math import ceil, isfinite
+from math import ceil
 from time import perf_counter_ns, time
 from typing import Hashable, Iterable
 
 from novara import AdaptiveDecisionEngine, Candidate, Decision
 
 
-class NOVARAMonitor:
-    """Measure real engine-call latency and retain bounded decision/reward history.
+def _update_mean(mean: float, value: float, count: int) -> float:
+    """Update a finite mean without overflowing on opposite-sign inputs."""
+    if count == 1:
+        return value
+    if (mean < 0.0 < value) or (value < 0.0 < mean):
+        return mean * ((count - 1) / count) + value / count
+    return mean + (value - mean) / count
 
-    The wrapped engine remains the source of truth. Metrics are observational;
-    this wrapper does not alter rankings, rewards, or learning behavior.
-    This class is not thread-safe.
+
+class NOVARAMonitor:
+    """Measure actual engine-call latency and retain bounded decision/reward history.
+
+    Metrics are observational and do not alter engine ranking or learning.
+    The wrapper is not thread-safe; history and counters are process-local.
     """
 
     def __init__(
@@ -94,20 +102,16 @@ class NOVARAMonitor:
             reward_value - prediction_value
             if prediction_value is not None else None
         )
-        if error is not None and not isfinite(error):
-            raise ValueError("Prediction error must be finite.")
+        if error is not None:
+            AdaptiveDecisionEngine._number(error, "prediction_error")
 
         count = self._reward_count + 1
-        mean = self._reward_mean + (reward_value - self._reward_mean) / count
-        if not isfinite(mean):
-            raise ValueError("Reward metric would overflow.")
+        mean = _update_mean(self._reward_mean, reward_value, count)
         error_count = self._prediction_error_count
         error_mean = self._prediction_error_mean
         if error is not None:
             error_count += 1
-            error_mean += (error - error_mean) / error_count
-            if not isfinite(error_mean):
-                raise ValueError("Prediction-error metric would overflow.")
+            error_mean = _update_mean(error_mean, error, error_count)
 
         started = perf_counter_ns()
         try:
@@ -146,7 +150,7 @@ class NOVARAMonitor:
         }
 
     def report(self) -> dict[str, object]:
-        """Return a snapshot; calling report does not change engine or metrics."""
+        """Return a snapshot without changing engine or metrics."""
         return {
             "health": "ok" if self._error_count == 0 else "degraded",
             "errors": self._error_count,
