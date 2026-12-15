@@ -1,0 +1,30 @@
+name: Hierarchical context-transfer experiment
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-and-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run complete test suite
+        run: python -m unittest discover -s tests -v
+      - name: Run matched-seed transfer benchmark
+        run: python -m benchmarks.hierarchical_transfer --seeds 100 --horizon 3000
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: novara-hierarchical-transfer
+          path: |
+            benchmark-results/hierarchical-transfer.csv
+            benchmark-results/hierarchical-transfer-paired.csv
