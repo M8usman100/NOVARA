@@ -1,0 +1,31 @@
+name: Conservative arm-local CUSUM benchmark
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Run matched-seed benchmark
+        run: python -m benchmarks.local_reset --seeds 100 --horizon 2000 --output benchmark-results/local-reset.csv
+      - name: Upload benchmark data
+        uses: actions/upload-artifact@v4
+        with:
+          name: novara-variance-aware-local-reset
+          path: |
+            benchmark-results/local-reset.csv
+            benchmark-results/local-reset-summary.csv
+            benchmark-results/local-reset-paired.csv
