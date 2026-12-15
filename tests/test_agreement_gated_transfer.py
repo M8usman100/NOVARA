@@ -30,6 +30,30 @@ class AgreementGateTests(unittest.TestCase):
         actual = policy.choose("target", [Candidate(0, .5), Candidate(1, .5)])
         self.assertEqual(actual, expected)
 
+    def test_each_action_needs_minimum_donor_evidence(self):
+        policy = AgreementGatedContextPolicy(self.groups)
+        for _ in range(40):
+            policy.update("a", 1, 1.0)
+            policy.update("b", 1, 1.0)
+        expected = AdaptiveDecisionEngine().choose(
+            "target", [Candidate(0, .5), Candidate(1, .5)]
+        )
+        self.assertEqual(
+            policy.choose("target", [Candidate(0, .5), Candidate(1, .5)]),
+            expected,
+        )
+
+    def test_dissenting_donor_does_not_dilute_consensus(self):
+        groups = {"a": "g", "b": "g", "c": "g", "target": "g"}
+        policy = AgreementGatedContextPolicy(groups)
+        self._train(policy, "a", 1)
+        self._train(policy, "b", 1)
+        self._train(policy, "c", 0)
+        decision = policy.choose(
+            "target", [Candidate(0, .5), Candidate(1, .5)]
+        )
+        self.assertEqual(decision.action, 1)
+
     def test_one_donor_is_insufficient(self):
         policy = AgreementGatedContextPolicy(self.groups)
         self._train(policy, "a", 1)
