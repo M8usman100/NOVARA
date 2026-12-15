@@ -1,6 +1,6 @@
 # NOVARA — Adaptive Outcome-Guided Decision Engine
 
-NOVARA is a dependency-free Python research implementation of an adaptive action-ranking policy. It combines a supplied reward estimate, historical prediction-error calibration, an uncertainty bonus, peer-relative observed performance, a diminishing novelty term, and an optional resource-cost penalty.
+NOVARA is a dependency-free Python research implementation of an adaptive action-ranking policy. The legacy deterministic engine combines a supplied reward estimate, historical prediction-error calibration, an uncertainty bonus, peer-relative observed performance, a diminishing novelty term, and an optional resource-cost penalty. The newer `AdaptivePolicy` API produces an explicit stochastic action distribution with a configurable uniform support floor and samples actions while returning their exact selection probability.
 
 Peer-relative lift is descriptive, not causal. Because the policy influences which actions are observed, this signal can suffer from selection bias and confounding. NOVARA is an experimental baseline, not a proven optimal policy or a claim of unprecedented invention.
 
@@ -63,6 +63,8 @@ All weights default to fixed heuristic values. Tune only on development data, th
 - `AdaptiveDecisionEngine(...).choose(context, candidates, budget=None)` returns a `Decision`.
 - `observe(context, action, reward, predicted_reward=None)` records measured feedback.
 - `report(context, action)` returns count, mean reward, sample variance, and mean prediction bias.
+- `AdaptivePolicy(engine, exploration_floor=0.1, temperature=1.0).distribution(context, candidates)` returns normalized action probabilities with a guaranteed minimum probability for every feasible action.
+- `AdaptivePolicy.sample(context, candidates)` samples an action and returns its selection probability. Pass a seeded `random.Random` instance for reproducible sampling.
 
 Contexts and actions must be hashable. Numeric inputs must be finite real numbers; booleans and complex values are rejected. Weights, costs, and budgets must be non-negative. A candidate list must contain unique actions. Invalid input raises `TypeError` or `ValueError`.
 
@@ -89,7 +91,7 @@ A first 10,000-row offline replay pilot validated the logged-data pipeline but w
 
 ## Research roadmap
 
-The initial contextual OPE run did not show a NOVARA win on the chronological random holdout; its BTS point estimate was higher but had weak overlap and high variance. Temporal and paired block-bootstrap intervals are now implemented and awaiting a fresh full-data run. Next priorities: test block-length sensitivity, improve policy support, test delayed feedback and temporal drift, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
+The initial deterministic contextual OPE run did not show a NOVARA win on the chronological random holdout; its BTS point estimate was higher but had weak overlap and high variance. NOVARA v2 now adds a stochastic policy with a uniform support floor and removes observational peer lift from probability ranking. Its reward performance still requires a fresh full-data evaluation. Next priorities: test block-length sensitivity, improve policy support, test delayed feedback and temporal drift, and measure latency and memory growth. The held-out synthetic suite is a broader stress test, not evidence of real-world generalization or causal validity.
 
 ## License
 
