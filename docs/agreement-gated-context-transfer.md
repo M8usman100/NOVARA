@@ -8,8 +8,10 @@ negative transfer when grouped contexts have opposing action rankings.
 
 ## Gate
 
-This research-only policy requires at least two donor contexts in the same
-caller-declared group. Each donor must have at least the configured minimum number of observations
+This research-only policy requires callers to explicitly declare recipient
+contexts. Other contexts in the same caller-declared group act only as donors
+and never receive transferred estimates. Each recipient needs at least two
+donor contexts in its group. Each donor must have at least the configured minimum number of observations
 for every candidate action (not merely in total) and independently rank the
 same action first by at least the configured empirical reward margin. Only agreeing donors contribute to the pooled ranking, which must also agree
 and clear that margin. Otherwise, the wrapper delegates unchanged
