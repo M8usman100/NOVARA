@@ -260,7 +260,7 @@ class AdaptivePolicy:
         engine: AdaptiveDecisionEngine | None = None,
         *,
         exploration_floor: float = 0.1,
-        temperature: float = 1.0,
+        temperature: float = 0.1,
     ) -> None:
         self.engine = engine if engine is not None else AdaptiveDecisionEngine()
         self.exploration_floor = self.engine._number(
