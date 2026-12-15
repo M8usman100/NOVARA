@@ -129,7 +129,7 @@ class TargetEvidenceTransferPolicy:
         if local_winner is None:
             return None
 
-        donor_means = []
+        agreeing_donors = []
         for donor, donor_group in self.context_groups.items():
             if donor == context or donor in self.target_contexts or donor_group != group:
                 continue
@@ -138,31 +138,15 @@ class TargetEvidenceTransferPolicy:
                 continue
             means = {a: s.mean for a, s in stats.items()}
             if self._winner(means, self.min_margin) == local_winner:
-                donor_means.append((means, stats[local_winner].count))
+                agreeing_donors.append(stats)
 
-        if len(donor_means) < self.min_agreeing_donors:
+        if len(agreeing_donors) < self.min_agreeing_donors:
             return None
         pooled = {}
         for action in actions:
-            count = sum(self._local[(donor, action)].count for donor, group_id in self.context_groups.items()
-                        if donor != context and donor not in self.target_contexts
-                        and group_id == group and (donor, action) in self._local
-                        and self._winner(
-                            {a: self._local.get((donor, a), _Stats()).mean for a in actions},
-                            self.min_margin,
-                        ) == local_winner
-                        and all(self._local.get((donor, a), _Stats()).count >= self.min_donor_observations
-                                for a in actions))
-            total = sum(self._local[(donor, action)].total for donor, group_id in self.context_groups.items()
-                        if donor != context and donor not in self.target_contexts
-                        and group_id == group and (donor, action) in self._local
-                        and self._winner(
-                            {a: self._local.get((donor, a), _Stats()).mean for a in actions},
-                            self.min_margin,
-                        ) == local_winner
-                        and all(self._local.get((donor, a), _Stats()).count >= self.min_donor_observations
-                                for a in actions))
-            pooled[action] = total / count if count else local_means[action]
+            count = sum(donor[action].count for donor in agreeing_donors)
+            total = sum(donor[action].total for donor in agreeing_donors)
+            pooled[action] = total / count
 
         # Local evidence is the baseline. Donor influence shrinks as target data grows.
         target_count = sum(s.count for s in local.values())
