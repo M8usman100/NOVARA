@@ -351,7 +351,7 @@ class OPEAccumulator:
             "clipped_ips_20": self.clipped_reward_sum / n if n else 0.0,
             "clipped_snips_20": (
                 self.clipped_reward_sum / self.clipped_weight_sum
-                if self.clipped_weight_sum else 0.0
+                if self.clipped_weight_sum > 0.0 else None
             ),
         }
 
