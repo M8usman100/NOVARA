@@ -126,3 +126,7 @@ Selected decisions can also be assigned unique IDs and receive delayed rewards
 exactly once, even when feedback arrives out of order. Schema v1 databases are
 migrated to v2 without losing observations. See [SQLite persistence documentation](docs/persistence.md)
 for the API and storage limitations. This adapter does not make the core engine thread-safe.
+
+## End-to-end application integration
+
+See [integration example](examples/integration.py) and [integration lifecycle and failure boundaries](docs/integration.md) for a runnable flow connecting selection, SQLite decision IDs, external execution, delayed feedback, monitoring, and restart recovery. The example uses a deterministic stand-in executor; replace it with real application execution and measured outcomes before a pilot.
