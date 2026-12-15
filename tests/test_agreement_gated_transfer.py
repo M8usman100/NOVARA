@@ -14,14 +14,14 @@ class AgreementGateTests(unittest.TestCase):
             policy.update(context, action, float(action == means))
 
     def test_agreeing_donors_enable_transfer(self):
-        policy = AgreementGatedContextPolicy(self.groups)
+        policy = AgreementGatedContextPolicy(self.groups, target_contexts=("target",))
         self._train(policy, "a", 1)
         self._train(policy, "b", 1)
         decision = policy.choose("target", [Candidate(0, .5), Candidate(1, .5)])
         self.assertEqual(decision.action, 1)
 
     def test_opposing_donors_block_transfer(self):
-        policy = AgreementGatedContextPolicy(self.groups)
+        policy = AgreementGatedContextPolicy(self.groups, target_contexts=("target",))
         self._train(policy, "a", 1)
         self._train(policy, "b", 0)
         expected = AdaptiveDecisionEngine().choose(
@@ -31,7 +31,7 @@ class AgreementGateTests(unittest.TestCase):
         self.assertEqual(actual, expected)
 
     def test_each_action_needs_minimum_donor_evidence(self):
-        policy = AgreementGatedContextPolicy(self.groups)
+        policy = AgreementGatedContextPolicy(self.groups, target_contexts=("target",))
         for _ in range(40):
             policy.update("a", 1, 1.0)
             policy.update("b", 1, 1.0)
@@ -45,7 +45,7 @@ class AgreementGateTests(unittest.TestCase):
 
     def test_dissenting_donor_does_not_dilute_consensus(self):
         groups = {"a": "g", "b": "g", "c": "g", "target": "g"}
-        policy = AgreementGatedContextPolicy(groups)
+        policy = AgreementGatedContextPolicy(groups, target_contexts=("target",))
         self._train(policy, "a", 1)
         self._train(policy, "b", 1)
         self._train(policy, "c", 0)
@@ -54,8 +54,19 @@ class AgreementGateTests(unittest.TestCase):
         )
         self.assertEqual(decision.action, 1)
 
+    def test_donor_contexts_never_receive_transfer(self):
+        policy = AgreementGatedContextPolicy(
+            self.groups, target_contexts=("target",)
+        )
+        self._train(policy, "a", 1)
+        self._train(policy, "b", 1)
+        candidates = [Candidate(0, .5), Candidate(1, .5)]
+        expected = policy.engine.choose("a", candidates)
+        actual = policy.choose("a", candidates)
+        self.assertEqual(actual, expected)
+
     def test_one_donor_is_insufficient(self):
-        policy = AgreementGatedContextPolicy(self.groups)
+        policy = AgreementGatedContextPolicy(self.groups, target_contexts=("target",))
         self._train(policy, "a", 1)
         expected = AdaptiveDecisionEngine().choose(
             "target", [Candidate(0, .5), Candidate(1, .5)]
@@ -66,7 +77,7 @@ class AgreementGateTests(unittest.TestCase):
         )
 
     def test_unrelated_contexts_do_not_transfer(self):
-        policy = AgreementGatedContextPolicy(self.groups)
+        policy = AgreementGatedContextPolicy(self.groups, target_contexts=("target",))
         self._train(policy, "a", 1)
         self._train(policy, "b", 1)
         expected = AdaptiveDecisionEngine().choose(
@@ -78,7 +89,7 @@ class AgreementGateTests(unittest.TestCase):
         )
 
     def test_reward_range_and_unknown_context_validation(self):
-        policy = AgreementGatedContextPolicy(self.groups)
+        policy = AgreementGatedContextPolicy(self.groups, target_contexts=("target",))
         with self.assertRaises(ValueError):
             policy.update("a", 0, 1.1)
         with self.assertRaises(KeyError):
