@@ -49,6 +49,7 @@ class VarianceAwareLocalResetPolicy(NovaraPolicy):
             raise TypeError("arms must be an integer")
         if arms < 1:
             raise ValueError("arms must be positive")
+        super().__init__(arms)
         for value, name, allow_zero in (
             (delta, "delta", True), (threshold, "threshold", False)
         ):
