@@ -177,16 +177,21 @@ class SQLiteExperienceStore:
                 raise ValueError("Prediction error must be finite.")
         connection = self._connect()
         try:
-            with connection:
-                self._validate_replayable(
-                    connection, context_json, action_json, reward, predicted_reward
-                )
-                cursor = connection.execute("""
-                    INSERT INTO observations
-                        (context_json, action_json, reward, predicted_reward, created_at)
-                    VALUES (?, ?, ?, ?, ?)
-                """, (context_json, action_json, reward, predicted_reward, time.time()))
-                return int(cursor.lastrowid)
+            connection.execute("BEGIN IMMEDIATE")
+            self._validate_replayable(
+                connection, context_json, action_json, reward, predicted_reward
+            )
+            cursor = connection.execute("""
+                INSERT INTO observations
+                    (context_json, action_json, reward, predicted_reward, created_at)
+                VALUES (?, ?, ?, ?, ?)
+            """, (context_json, action_json, reward, predicted_reward, time.time()))
+            connection.commit()
+            return int(cursor.lastrowid)
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
         finally:
             connection.close()
 
