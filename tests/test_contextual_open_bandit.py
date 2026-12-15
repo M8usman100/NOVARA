@@ -120,6 +120,42 @@ class ContextualOpenBanditTests(unittest.TestCase):
         self.assertAlmostEqual(result["estimate"], 0.5)
         self.assertLessEqual(result["ci95_low"], result["ci95_high"])
 
+    def test_single_bootstrap_block_has_undefined_intervals(self):
+        acc = OPEAccumulator(
+            "single-block", block_size=10, bootstrap_replicates=100
+        )
+        for _ in range(3):
+            acc.add(
+                probability=1.0, logging_probability=1.0, reward=1,
+                q_logged=0.5, q_policy=0.5,
+            )
+        result = acc.result("random")
+        self.assertIsNone(result["dr_block_ci95_low"])
+        self.assertIsNone(result["dr_block_ci95_high"])
+        self.assertIsNone(result["ips_block_ci95_low"])
+        self.assertIsNone(result["snips_block_ci95_low"])
+
+    def test_undefined_snips_is_none_when_policy_has_no_support(self):
+        acc = OPEAccumulator("unsupported")
+        acc.add(
+            probability=0.0, logging_probability=1.0, reward=1,
+            q_logged=0.5, q_policy=0.5,
+        )
+        self.assertIsNone(acc.result("random")["snips"])
+
+    def test_paired_bootstrap_ci_undefined_with_one_block(self):
+        target = OPEAccumulator("target", block_size=10, bootstrap_replicates=100)
+        baseline = OPEAccumulator("baseline", block_size=10, bootstrap_replicates=100)
+        for _ in range(3):
+            for acc in (target, baseline):
+                acc.add(
+                    probability=1.0, logging_probability=1.0, reward=1,
+                    q_logged=0.5, q_policy=0.5,
+                )
+        result = paired_block_difference(target, baseline, "random")
+        self.assertIsNone(result["ci95_low"])
+        self.assertIsNone(result["ci95_high"])
+
     def test_full_pipeline_streams_zip_and_writes_reports(self):
         with tempfile.TemporaryDirectory() as directory:
             archive_path = Path(directory) / "obd.zip"
@@ -146,14 +182,19 @@ class ContextualOpenBanditTests(unittest.TestCase):
                     stream = io.StringIO()
                     writer = __import__("csv").DictWriter(stream, fieldnames=header)
                     writer.writeheader()
-                    for row in rows:
+                    for row in (rows if behavior == "random" else rows[:1]):
                         writer.writerow(row)
                     archive.writestr(f"obd/{behavior}/all/all.csv", stream.getvalue())
             results = run(archive_path, train_rows=2, eval_rows=2, output=output)
             self.assertEqual(len(results), 8)
             self.assertTrue(output.exists())
             self.assertTrue(output.with_suffix(".json").exists())
-            self.assertTrue(all(row["rows"] == 2 for row in results))
+            self.assertTrue(all(row["rows"] == 2 for row in results if row["dataset"] == "random"))
+            self.assertTrue(all(row["rows"] == 1 for row in results if row["dataset"] == "bts"))
+            import json
+            metadata = json.loads(output.with_suffix(".json").read_text())
+            self.assertEqual(metadata["requested_bts_evaluation_rows"], 2)
+            self.assertEqual(metadata["bts_evaluation_rows"], 1)
             novara_rows = [
                 row for row in results if row["policy"] == "contextual_novara"
             ]
