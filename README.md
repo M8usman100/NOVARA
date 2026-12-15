@@ -63,7 +63,7 @@ All weights default to fixed heuristic values. Tune only on development data, th
 - `AdaptiveDecisionEngine(...).choose(context, candidates, budget=None)` returns a `Decision`.
 - `observe(context, action, reward, predicted_reward=None)` records measured feedback.
 - `report(context, action)` returns count, mean reward, sample variance, and mean prediction bias.
-- `AdaptivePolicy(engine, exploration_floor=0.1, temperature=1.0).distribution(context, candidates)` returns normalized action probabilities with a guaranteed minimum probability for every feasible action.
+- `AdaptivePolicy(engine, exploration_floor=0.1, temperature=0.1).distribution(context, candidates)` returns normalized action probabilities with a guaranteed minimum probability for every feasible action.
 - `AdaptivePolicy.sample(context, candidates)` samples an action and returns its selection probability. Pass a seeded `random.Random` instance for reproducible sampling.
 
 Contexts and actions must be hashable. Numeric inputs must be finite real numbers; booleans and complex values are rejected. Weights, costs, and budgets must be non-negative. A candidate list must contain unique actions. Invalid input raises `TypeError` or `ValueError`.
