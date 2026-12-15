@@ -1,4 +1,4 @@
-name: Variance-aware local-reset benchmark
+name: Conservative arm-local CUSUM benchmark
 
 on:
   pull_request:
