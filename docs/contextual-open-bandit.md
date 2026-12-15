@@ -102,3 +102,20 @@ The first report is retained as the workflow artifact `novara-contextual-open-ba
 ## Citation
 
 Yuta Saito, Shunsuke Aihara, Megumi Matsutani, and Yusuke Narita. *Large-scale Open Dataset, Pipeline, and Benchmark for Bandit Algorithms*. arXiv:2008.07146 (2020). Dataset information and access: [ZOZO Research](https://research.zozo.com/data.html).
+
+
+## Latest completed contextual evaluation
+
+The current completed workflow is [run 49487001365](https://github.com/M8usman100/novara-causal-search/actions/runs/49487001365), with the matching experiment-branch run [49487291403](https://github.com/M8usman100/novara-causal-search/actions/runs/49487291403). Both processed 500,000 training rows, 500,000 chronological random-holdout rows, and 500,000 BTS rows. The artifact contains 500 temporal blocks per evaluation split and uses 2,000 bootstrap replicates.
+
+| Split | Policy | DR | Temporal block 95% CI | ESS | Max weight |
+|---|---|---:|---:|---:|---:|
+| Random holdout | Random | 0.003423 | [0.003188, 0.003659] | 500,000 | 1.00 |
+| Random holdout | Contextual NOVARA | 0.003438 | [0.003210, 0.003682] | 499,576 | 1.15 |
+| BTS | Random | 0.003249 | [0.002585, 0.004165] | 35,734 | 277.78 |
+| BTS | Contextual Greedy | 0.006981 | [0.005587, 0.008462] | 12,363 | 836.82 |
+| BTS | Contextual NOVARA | 0.003308 | [0.002581, 0.004305] | 36,427 | 276.43 |
+
+The paired temporal-block-bootstrap DR difference (NOVARA minus Random) was +0.000015 on random holdout (95% CI [+0.000007, +0.000023]) and +0.000059 on BTS (95% CI [+0.000010, +0.000126]). On BTS, NOVARA was below contextual Greedy by -0.003673 (95% CI [-0.005358, -0.001978]). The random-holdout uplift is small in absolute terms, and the marginal DR intervals overlap.
+
+These estimates are model-dependent off-policy evaluations, not randomized online measurements. Temporal block bootstrap does not account for repeated-user clustering because a stable user identifier is unavailable in the event fields used here. Do not claim causal validity, production performance, or generalization from these results.
