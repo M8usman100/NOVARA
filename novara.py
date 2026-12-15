@@ -251,8 +251,8 @@ class AdaptivePolicy:
     """Probability-producing policy layered over the online decision engine.
 
     The uniform probability floor guarantees non-zero support for every
-    feasible candidate. Peer-relative lift is deliberately excluded from
-    this policy because observational peer comparisons are selection-biased.
+    feasible candidate. The policy retains the engine's peer-relative score
+    component; that signal is observational and may be selection-biased.
     """
 
     def __init__(
