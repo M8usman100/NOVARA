@@ -1,0 +1,193 @@
+import sqlite3
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from novara import AdaptiveDecisionEngine, Candidate
+from novara_storage import SQLiteExperienceStore
+
+
+class SQLiteExperienceStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp_dir.name) / "novara.sqlite3"
+        self.store = SQLiteExperienceStore(self.path)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def _decision(self, context, action):
+        engine = AdaptiveDecisionEngine()
+        return engine.choose(context, [Candidate(action=action, predicted_reward=0.6)])
+
+    def test_reopen_and_replay_preserves_learning_statistics(self):
+        self.store.append("level-1", "red", 0.8, predicted_reward=0.5)
+        self.store.append("level-1", "red", 0.6, predicted_reward=0.7)
+        self.store.append("level-1", "blue", 0.2)
+        engine = SQLiteExperienceStore(self.path).load_engine()
+        self.assertEqual(engine.report("level-1", "red")["count"], 2)
+        self.assertAlmostEqual(engine.report("level-1", "red")["mean_reward"], 0.7)
+        self.assertAlmostEqual(engine.report("level-1", "red")["prediction_bias"], 0.1)
+        self.assertEqual(engine.report("level-1", "blue")["count"], 1)
+
+    def test_rejects_append_that_would_make_replay_overflow(self):
+        self.store.append("ctx", "action", 1e308)
+        with self.assertRaisesRegex(ValueError, "overflow"):
+            self.store.append("ctx", "action", -1e308)
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(
+            self.store.load_engine().report("ctx", "action")["count"], 1
+        )
+
+    def test_scalar_key_types_round_trip(self):
+        for index, key in enumerate((None, True, 42, 4.25, "ctx")):
+            self.store.append(key, f"action-{index}", 1.0)
+        engine = self.store.load_engine()
+        for index, key in enumerate((None, True, 42, 4.25, "ctx")):
+            self.assertEqual(engine.report(key, f"action-{index}")["count"], 1)
+
+    def test_rejects_non_scalar_and_non_finite_keys(self):
+        for key in (("tuple", 1), float("nan"), float("inf")):
+            with self.subTest(key=key):
+                with self.assertRaises((TypeError, ValueError)):
+                    self.store.append(key, "action", 1.0)
+        self.assertEqual(self.store.count(), 0)
+
+    def test_rejects_invalid_observations_without_writing(self):
+        with self.assertRaises(ValueError):
+            self.store.append("ctx", "a", float("nan"))
+        with self.assertRaises(ValueError):
+            self.store.append("ctx", "a", 1.0, predicted_reward=-float("inf"))
+        self.assertEqual(self.store.count(), 0)
+
+    def test_failed_sql_transaction_rolls_back(self):
+        connection = sqlite3.connect(self.path)
+        try:
+            connection.execute("""
+                CREATE TRIGGER reject_observation BEFORE INSERT ON observations
+                BEGIN SELECT RAISE(ABORT, 'test rollback'); END
+            """)
+            connection.commit()
+        finally:
+            connection.close()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.append("ctx", "a", 1.0)
+        self.assertEqual(self.store.count(), 0)
+
+    def test_rejects_newer_schema_version(self):
+        connection = sqlite3.connect(self.path)
+        try:
+            connection.execute("PRAGMA user_version = 99")
+            connection.commit()
+        finally:
+            connection.close()
+        with self.assertRaisesRegex(RuntimeError, "newer"):
+            SQLiteExperienceStore(self.path)
+
+    def test_load_requires_empty_engine(self):
+        engine = AdaptiveDecisionEngine()
+        engine.observe("ctx", "a", 1.0)
+        with self.assertRaisesRegex(ValueError, "empty history"):
+            self.store.load_engine(engine=engine)
+
+    def test_concurrent_writers_keep_all_events(self):
+        errors = []
+        def write(worker):
+            try:
+                for index in range(20):
+                    self.store.append(f"ctx-{worker}", f"action-{index}", float(index))
+            except Exception as exc:
+                errors.append(exc)
+        threads = [threading.Thread(target=write, args=(i,)) for i in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(self.store.count(), 80)
+
+    def test_delayed_feedback_is_attached_to_correct_decision_out_of_order(self):
+        first_id = self.store.record_decision("context-A", self._decision("context-A", "red"))
+        second_id = self.store.record_decision("context-B", self._decision("context-B", "blue"))
+        self.store.record_feedback(second_id, 0.2)
+        self.store.record_feedback(first_id, 0.9)
+        engine = self.store.load_engine()
+        self.assertAlmostEqual(engine.report("context-A", "red")["mean_reward"], 0.9)
+        self.assertAlmostEqual(engine.report("context-B", "blue")["mean_reward"], 0.2)
+        self.assertEqual(self.store.pending_decisions(), [])
+
+    def test_pending_decision_survives_reopen(self):
+        decision_id = self.store.record_decision("ctx", self._decision("ctx", "action"))
+        pending = SQLiteExperienceStore(self.path).pending_decisions()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["decision_id"], decision_id)
+        self.assertEqual(pending[0]["context"], "ctx")
+        self.assertEqual(pending[0]["action"], "action")
+
+    def test_unknown_and_duplicate_feedback_are_rejected(self):
+        decision_id = self.store.record_decision("ctx", self._decision("ctx", "a"))
+        with self.assertRaises(KeyError):
+            self.store.record_feedback("not-a-real-id", 1.0)
+        self.store.record_feedback(decision_id, 0.7)
+        with self.assertRaisesRegex(ValueError, "already"):
+            self.store.record_feedback(decision_id, 0.8)
+        self.assertEqual(self.store.count(), 1)
+
+    def test_feedback_insert_failure_keeps_decision_pending(self):
+        decision_id = self.store.record_decision("ctx", self._decision("ctx", "a"))
+        connection = sqlite3.connect(self.path)
+        try:
+            connection.execute("""
+                CREATE TRIGGER reject_feedback BEFORE INSERT ON observations
+                BEGIN SELECT RAISE(ABORT, 'test feedback rollback'); END
+            """)
+            connection.commit()
+        finally:
+            connection.close()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.record_feedback(decision_id, 1.0)
+        self.assertEqual(self.store.count(), 0)
+        self.assertEqual(self.store.pending_decisions()[0]["decision_id"], decision_id)
+
+    def test_foreign_key_rejects_missing_observation(self):
+        connection = self.store._connect()
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                with connection:
+                    connection.execute("""
+                        INSERT INTO decisions
+                            (decision_id, context_json, action_json, predicted_reward,
+                             selected_at, status, observation_id)
+                        VALUES (?, ?, ?, ?, ?, 'observed', ?)
+                    """, ("orphan", '{"type":"str","value":"ctx"}',
+                          '{"type":"str","value":"action"}', 0.5, 1.0, 999))
+        finally:
+            connection.close()
+
+    def test_schema_v1_is_migrated_without_losing_observations(self):
+        legacy_path = Path(self.temp_dir.name) / "legacy.sqlite3"
+        connection = sqlite3.connect(legacy_path)
+        try:
+            connection.execute("""
+                CREATE TABLE observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, context_json TEXT NOT NULL,
+                    action_json TEXT NOT NULL, reward REAL NOT NULL,
+                    predicted_reward REAL, created_at REAL NOT NULL
+                )
+            """)
+            connection.execute(
+                "INSERT INTO observations VALUES (1, ?, ?, 0.75, 0.5, 1.0)",
+                ('{"type":"str","value":"ctx"}', '{"type":"str","value":"a"}'))
+            connection.execute("PRAGMA user_version = 1")
+            connection.commit()
+        finally:
+            connection.close()
+        migrated = SQLiteExperienceStore(legacy_path)
+        self.assertEqual(migrated.count(), 1)
+        self.assertAlmostEqual(migrated.load_engine().report("ctx", "a")["mean_reward"], 0.75)
+        self.assertEqual(migrated.pending_decisions(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
