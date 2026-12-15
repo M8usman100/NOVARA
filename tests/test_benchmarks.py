@@ -131,5 +131,12 @@ class BenchmarkTests(unittest.TestCase):
                 run_benchmarks(2, 0, Path(directory))
 
 
+
+    def test_novara_v2_trial_is_reproducible(self):
+        scenario = make_scenarios(100)[1]
+        first = run_trial(scenario, "novara_v2", seed=19)
+        second = run_trial(scenario, "novara_v2", seed=19)
+        self.assertEqual(first, second)
+
 if __name__ == "__main__":
     unittest.main()
