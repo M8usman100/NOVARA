@@ -154,6 +154,10 @@ class ContextualOpenBanditTests(unittest.TestCase):
             self.assertTrue(output.exists())
             self.assertTrue(output.with_suffix(".json").exists())
             self.assertTrue(all(row["rows"] == 2 for row in results))
+            novara_rows = [
+                row for row in results if row["policy"] == "contextual_novara"
+            ]
+            self.assertTrue(all(row["support_rate"] == 1.0 for row in novara_rows))
 
     def test_item_context_loader_checks_contiguous_ids(self):
         with tempfile.TemporaryDirectory() as directory:
