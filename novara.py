@@ -309,12 +309,40 @@ class AdaptivePolicy:
         if not items:
             raise ValueError("No candidate fits the supplied budget.")
 
-        # Score candidates independently: peer lift is excluded because it is
-        # an observational comparison and can amplify exposure bias.
-        decisions = [
-            self.engine.choose(context, [item])
-            for item in items
-        ]
+        # Score all candidates in one pass. Peer lift is excluded because it
+        # is observational and can amplify exposure bias.
+        total_trials = self.engine._context_trials.get(context, 0)
+        decisions: list[Decision] = []
+        for item in items:
+            stats = self.engine._stats.get((context, item.action))
+            count = stats.count if stats is not None else 0
+            bias = stats.prediction_bias if stats is not None else 0.0
+            calibrated = float(item.predicted_reward) + bias
+            explore = self.engine.exploration * sqrt(
+                log(1 + total_trials) / (1 + count)
+            )
+            novelty = 1.0 / sqrt(1 + count)
+            penalty = self.engine.cost_weight * float(item.cost)
+            score = (
+                calibrated + explore
+                + self.engine.novelty_weight * novelty - penalty
+            )
+            if not all(isfinite(value) for value in (
+                calibrated, explore, novelty, penalty, score
+            )):
+                raise ValueError(
+                    "Candidate values produce a non-finite policy score."
+                )
+            decisions.append(Decision(
+                action=item.action,
+                score=score,
+                predicted_reward=calibrated,
+                exploration=explore,
+                peer_lift=0.0,
+                novelty=novelty,
+                cost_penalty=penalty,
+            ))
+
         maximum = max(item.score for item in decisions)
         weights = [
             exp((item.score - maximum) / self.temperature)
