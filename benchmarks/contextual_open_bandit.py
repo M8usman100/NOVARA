@@ -665,8 +665,10 @@ def main() -> None:
         print(
             f"{row['dataset']:8} {row['policy']:28} "
             f"DR={row['dr']:.5f} "
-            f"[block CI {row['dr_block_ci95_low']:.5f}, {row['dr_block_ci95_high']:.5f}] "
-            f"SNIPS={row['snips']:.5f} ESS={row['effective_sample_size']:.0f} "
+            f"[block CI {row['dr_block_ci95_low'] if row['dr_block_ci95_low'] is not None else 'NA'}, "
+            f"{row['dr_block_ci95_high'] if row['dr_block_ci95_high'] is not None else 'NA'}] "
+            f"SNIPS={row['snips'] if row['snips'] is not None else 'NA'} "
+            f"ESS={row['effective_sample_size']:.0f} "
             f"max_w={row['max_importance_weight']:.2f}"
         )
     print(f"Results: {args.output} and {args.output.with_suffix('.json')}")
