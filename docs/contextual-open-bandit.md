@@ -55,6 +55,34 @@ python -m benchmarks.contextual_open_bandit \
 - The data is historical, anonymized fashion-e-commerce traffic. Results do not establish performance on ZEVRON, Pakistani users, or a live production system.
 - The current contextual model is a research baseline. It does not establish causal validity or general superiority.
 
+## Measured run (2026-12-14)
+
+The full archive download and evaluation workflow completed successfully in [GitHub Actions run 49390266081](https://github.com/M8usman100/novara-causal-search/actions/runs/49390266081). The archive contains approximately 26 million impressions, but this run processed a 1.5-million-row slice: 500,000 random-logging training rows, the next 500,000 random holdout rows, and 500,000 BTS evaluation rows. It is not an evaluation over all 26 million rows.
+
+The following estimates are click reward per impression. ESS is effective sample size; support is the fraction of logged rows on which the target policy assigns positive probability to the logged action.
+
+| Split | Policy | DR | Row-level 95% CI | SNIPS | ESS | Max weight | Support |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Random holdout | Random | 0.003423 | 0.003261–0.003585 | 0.003418 | 500,000 | 1.0 | 100% |
+| Random holdout | Contextual Greedy | 0.003990 | 0.002454–0.005526 | 0.003924 | 6,116 | 80.0 | 1.223% |
+| Random holdout | Contextual Epsilon-Greedy | 0.003933 | 0.002549–0.005318 | 0.003873 | 7,562 | 72.1 | 100% |
+| Random holdout | Contextual NOVARA | 0.002470 | 0.001255–0.003685 | 0.002450 | 6,123 | 80.0 | 1.225% |
+| BTS | Random | 0.003249 | 0.002676–0.003822 | 0.003255 | 35,734 | 277.8 | 100% |
+| BTS | Contextual Greedy | 0.006981 | 0.005836–0.008126 | 0.006342 | 12,363 | 836.8 | 10.519% |
+| BTS | Contextual Epsilon-Greedy | 0.006608 | 0.005574–0.007642 | 0.006031 | 15,173 | 754.2 | 100% |
+| BTS | Contextual NOVARA | 0.008252 | 0.003833–0.012671 | 0.007815 | 333 | 7,692.3 | 6.868% |
+
+### Interpretation
+
+- On the chronological random holdout, NOVARA's DR estimate (0.00247) is below the random policy estimate (0.00342). This run does not support a claim that NOVARA improves click reward in this split.
+- On BTS, NOVARA has the highest point estimate, but its ESS is only 333, its maximum importance weight is 7,692, and its row-level DR interval is wide and overlaps the Greedy interval. This is weak-overlap, high-variance evidence, not a reliable win.
+- Deterministic Greedy and NOVARA policies have low support because only a small fraction of logged actions match their selected action. IPS/SNIPS estimates on these rows are consequently sensitive to a few large weights.
+- The reported intervals are row-level normal approximations and do not account for repeated-user or temporal clustering. They should not be interpreted as definitive inferential intervals.
+- The evaluation is a fixed-policy offline estimate on selected slices of historical fashion e-commerce traffic. It does not demonstrate causal validity, live performance, or generalization to other markets.
+
+The compact CSV/JSON report is retained as the workflow artifact `novara-contextual-open-bandit-results` for run 49390266081.
+
+
 ## Citation
 
 Yuta Saito, Shunsuke Aihara, Megumi Matsutani, and Yusuke Narita. *Large-scale Open Dataset, Pipeline, and Benchmark for Bandit Algorithms*. arXiv:2008.07146 (2020). Dataset information and access: [ZOZO Research](https://research.zozo.com/data.html).
