@@ -111,26 +111,23 @@ class AdaptiveDecisionEngine:
     def _get_stats(self, context: Hashable, action: Hashable) -> _Stats:
         return self._stats.setdefault((context, action), _Stats())
 
-    def choose(
+    def _validate_candidates(
         self,
         context: Hashable,
         candidates: Iterable[Candidate],
-        *,
         budget: float | None = None,
-    ) -> Decision:
+    ) -> list[Candidate]:
         self._hashable(context, "context")
         if budget is not None:
             budget = self._number(budget, "budget")
             if budget < 0:
                 raise ValueError("budget must be non-negative.")
-
         try:
             items = list(candidates)
         except TypeError as exc:
             raise TypeError("candidates must be an iterable of Candidate objects.") from exc
         if not items:
             raise ValueError("At least one candidate is required.")
-
         seen: set[Hashable] = set()
         for item in items:
             if not isinstance(item, Candidate):
@@ -143,14 +140,17 @@ class AdaptiveDecisionEngine:
             cost = self._number(item.cost, "cost")
             if cost < 0:
                 raise ValueError("Candidate cost cannot be negative.")
-
         feasible = [
             item for item in items
             if budget is None or float(item.cost) <= budget
         ]
         if not feasible:
             raise ValueError("No candidate fits the supplied budget.")
+        return feasible
 
+    def _score(
+        self, context: Hashable, feasible: list[Candidate]
+    ) -> list[Decision]:
         total = self._context_trials.get(context, 0)
         peer_means = [
             stats.mean for item in feasible
@@ -159,7 +159,6 @@ class AdaptiveDecisionEngine:
         peer_total = sum(peer_means)
         peer_count = len(peer_means)
 
-        ranked: list[Decision] = []
         for item in feasible:
             stats = self._stats.get((context, item.action), _Stats())
             calibrated = float(item.predicted_reward) + stats.prediction_bias
@@ -190,8 +189,18 @@ class AdaptiveDecisionEngine:
                 cost_penalty=penalty,
             ))
 
+        return ranked
+
+    def choose(
+        self,
+        context: Hashable,
+        candidates: Iterable[Candidate],
+        *,
+        budget: float | None = None,
+    ) -> Decision:
+        feasible = self._validate_candidates(context, candidates, budget)
         # Python's stable max preserves input order on exact ties.
-        return max(ranked, key=lambda result: result.score)
+        return max(self._score(context, feasible), key=lambda result: result.score)
 
     def observe(
         self,
@@ -280,81 +289,8 @@ class AdaptivePolicy:
         budget: float | None = None,
     ) -> tuple[ActionProbability, ...]:
         """Return a normalized probability for every feasible candidate."""
-        items = list(candidates)
-        if not items:
-            raise ValueError("At least one candidate is required.")
-        self.engine._hashable(context, "context")
-        if budget is not None:
-            budget = self.engine._number(budget, "budget")
-            if budget < 0:
-                raise ValueError("budget must be non-negative.")
-
-        seen: set[Hashable] = set()
-        for item in items:
-            if not isinstance(item, Candidate):
-                raise TypeError("Every candidate must be a Candidate instance.")
-            self.engine._hashable(item.action, "candidate action")
-            if item.action in seen:
-                raise ValueError("Candidate actions must be unique per decision.")
-            seen.add(item.action)
-            self.engine._number(item.predicted_reward, "predicted_reward")
-            cost = self.engine._number(item.cost, "cost")
-            if cost < 0:
-                raise ValueError("Candidate cost cannot be negative.")
-
-        items = [
-            item for item in items
-            if budget is None or float(item.cost) <= budget
-        ]
-        if not items:
-            raise ValueError("No candidate fits the supplied budget.")
-
-        # Match the legacy engine's score components before converting the
-        # ranking to a stochastic distribution. Peer lift remains observational.
-        total_trials = self.engine._context_trials.get(context, 0)
-        peer_means = [
-            stats.mean for item in items
-            if (stats := self.engine._stats.get((context, item.action))) is not None
-            and stats.count
-        ]
-        peer_total = sum(peer_means)
-        peer_count = len(peer_means)
-        decisions: list[Decision] = []
-        for item in items:
-            stats = self.engine._stats.get((context, item.action))
-            count = stats.count if stats is not None else 0
-            bias = stats.prediction_bias if stats is not None else 0.0
-            calibrated = float(item.predicted_reward) + bias
-            explore = self.engine.exploration * sqrt(
-                log(1 + total_trials) / (1 + count)
-            )
-            peer_mean = (
-                (peer_total - stats.mean) / (peer_count - 1)
-                if stats is not None and stats.count and peer_count > 1
-                else None
-            )
-            peer_lift = stats.mean - peer_mean if peer_mean is not None else 0.0
-            novelty = 1.0 / sqrt(1 + count)
-            penalty = self.engine.cost_weight * float(item.cost)
-            score = (
-                calibrated + explore + self.engine.peer_weight * peer_lift
-                + self.engine.novelty_weight * novelty - penalty
-            )
-            if not all(isfinite(value) for value in (
-                calibrated, explore, peer_lift, novelty, penalty, score
-            )):
-                raise ValueError(
-                    "Candidate values produce a non-finite policy score."
-                )
-            decisions.append(Decision(
-                action=item.action,
-                score=score,
-                predicted_reward=calibrated,
-                exploration=explore,
-                peer_lift=peer_lift,
-                novelty=novelty,
-                cost_penalty=penalty,
-            ))
+        items = self.engine._validate_candidates(context, candidates, budget)
+        decisions = self.engine._score(context, items)
 
         maximum = max(item.score for item in decisions)
         weights = [
