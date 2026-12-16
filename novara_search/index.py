@@ -6,6 +6,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from math import isfinite, log
 import re
+from types import MappingProxyType
+import unicodedata
 from typing import Mapping
 
 
@@ -20,7 +22,9 @@ def tokenize(text: str) -> tuple[str, ...]:
     """
     if not isinstance(text, str):
         raise TypeError("text must be a string.")
-    return tuple(match.group(0).casefold() for match in _TOKEN_RE.finditer(text))
+    normalized = unicodedata.normalize("NFC", text).casefold()
+    normalized = unicodedata.normalize("NFC", normalized)
+    return tuple(match.group(0) for match in _TOKEN_RE.finditer(normalized))
 
 
 @dataclass(frozen=True)
