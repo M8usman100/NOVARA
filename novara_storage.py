@@ -11,7 +11,8 @@ from typing import Hashable
 
 from novara import AdaptiveDecisionEngine, Decision
 
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
+_SQLITE_MAX_INTEGER = 2**63 - 1
 
 
 def _encode_key(value: Hashable, name: str) -> str:
@@ -57,8 +58,42 @@ def _decode_key(payload: str) -> Hashable:
     raise ValueError(f"Unsupported or malformed stored key type: {kind!r}.")
 
 
+def _advance_stats(
+    count: int,
+    mean: float,
+    m2: float,
+    prediction_error_sum: float,
+    prediction_count: int,
+    reward: float,
+    predicted_reward: float | None,
+) -> tuple[int, float, float, float, int]:
+    """Apply the engine's Welford update without mutating persisted state."""
+    if count >= _SQLITE_MAX_INTEGER:
+        raise ValueError("Observation count exceeds SQLite's integer range.")
+    next_count = count + 1
+    delta = reward - mean
+    next_mean = mean + delta / next_count
+    next_m2 = m2 + delta * (reward - next_mean)
+    next_error_sum = prediction_error_sum
+    next_prediction_count = prediction_count
+    if predicted_reward is not None:
+        prediction_error = reward - predicted_reward
+        if not math.isfinite(prediction_error):
+            raise ValueError("Prediction error must be finite.")
+        next_error_sum += prediction_error
+        next_prediction_count += 1
+    if not all(math.isfinite(value) for value in (
+        next_mean, next_m2, next_error_sum
+    )):
+        raise ValueError("Observation would overflow the running statistics.")
+    return (
+        next_count, next_mean, next_m2,
+        next_error_sum, next_prediction_count,
+    )
+
+
 class SQLiteExperienceStore:
-    """SQLite event log with exactly-once delayed-feedback association."""
+    """SQLite event log with transactional per-pair running statistics."""
 
     def __init__(self, path: str | Path, *, timeout: float = 5.0) -> None:
         self.path = str(path)
@@ -106,6 +141,51 @@ class SQLiteExperienceStore:
             "CREATE INDEX decisions_status_selected ON decisions(status, selected_at)"
         )
 
+    @staticmethod
+    def _create_pair_stats(connection: sqlite3.Connection) -> None:
+        connection.execute("""
+            CREATE TABLE pair_stats (
+                context_json TEXT NOT NULL,
+                action_json TEXT NOT NULL,
+                count INTEGER NOT NULL CHECK (count > 0),
+                mean REAL NOT NULL,
+                m2 REAL NOT NULL,
+                prediction_error_sum REAL NOT NULL,
+                prediction_count INTEGER NOT NULL CHECK (prediction_count >= 0),
+                PRIMARY KEY (context_json, action_json)
+            )
+        """)
+
+    @staticmethod
+    def _backfill_pair_stats(connection: sqlite3.Connection) -> None:
+        """Build v3 aggregates in one ordered pass; the event log remains canonical."""
+        rows = connection.execute("""
+            SELECT context_json, action_json, reward, predicted_reward
+            FROM observations ORDER BY context_json, action_json, id
+        """)
+        current_key = None
+        state = (0, 0.0, 0.0, 0.0, 0)
+        for context_json, action_json, reward, predicted_reward in rows:
+            key = (context_json, action_json)
+            if key != current_key:
+                if current_key is not None:
+                    connection.execute("""
+                        INSERT INTO pair_stats
+                            (context_json, action_json, count, mean, m2,
+                             prediction_error_sum, prediction_count)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (*current_key, *state))
+                current_key = key
+                state = (0, 0.0, 0.0, 0.0, 0)
+            state = _advance_stats(*state, reward, predicted_reward)
+        if current_key is not None:
+            connection.execute("""
+                INSERT INTO pair_stats
+                    (context_json, action_json, count, mean, m2,
+                     prediction_error_sum, prediction_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (*current_key, *state))
+
     def _initialize(self) -> None:
         connection = self._connect()
         try:
@@ -119,16 +199,20 @@ class SQLiteExperienceStore:
                 with connection:
                     self._create_observations(connection)
                     self._create_decisions(connection)
+                    self._create_pair_stats(connection)
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-            elif version == 1:
+            elif version in (1, 2):
                 with connection:
-                    self._create_decisions(connection)
+                    if version == 1:
+                        self._create_decisions(connection)
+                    self._create_pair_stats(connection)
+                    self._backfill_pair_stats(connection)
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
             tables = {row[0] for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )}
-            if not {"observations", "decisions"}.issubset(tables):
+            if not {"observations", "decisions", "pair_stats"}.issubset(tables):
                 raise RuntimeError("Database is missing required NOVARA tables.")
             observation_columns = {row[1] for row in connection.execute(
                 "PRAGMA table_info(observations)"
@@ -136,33 +220,55 @@ class SQLiteExperienceStore:
             decision_columns = {row[1] for row in connection.execute(
                 "PRAGMA table_info(decisions)"
             )}
+            stats_columns = {row[1] for row in connection.execute(
+                "PRAGMA table_info(pair_stats)"
+            )}
             if not {"id", "context_json", "action_json", "reward",
                     "predicted_reward", "created_at"}.issubset(observation_columns):
                 raise RuntimeError("Database observations table has an incompatible schema.")
             if not {"decision_id", "context_json", "action_json", "predicted_reward",
                     "selected_at", "status", "reward", "observation_id"}.issubset(decision_columns):
                 raise RuntimeError("Database decisions table has an incompatible schema.")
+            if not {"context_json", "action_json", "count", "mean", "m2",
+                    "prediction_error_sum", "prediction_count"}.issubset(stats_columns):
+                raise RuntimeError("Database pair_stats table has an incompatible schema.")
         finally:
             connection.close()
 
     @staticmethod
-    def _validate_replayable(
+    def _next_pair_stats(
         connection: sqlite3.Connection,
         context_json: str,
         action_json: str,
         reward: float,
         predicted_reward: float | None,
+    ) -> tuple[int, float, float, float, int]:
+        row = connection.execute("""
+            SELECT count, mean, m2, prediction_error_sum, prediction_count
+            FROM pair_stats WHERE context_json = ? AND action_json = ?
+        """, (context_json, action_json)).fetchone()
+        state = row if row is not None else (0, 0.0, 0.0, 0.0, 0)
+        return _advance_stats(*state, reward, predicted_reward)
+
+    @staticmethod
+    def _write_pair_stats(
+        connection: sqlite3.Connection,
+        context_json: str,
+        action_json: str,
+        state: tuple[int, float, float, float, int],
     ) -> None:
-        """Replay only the target pair to validate the next append in bounded memory."""
-        engine = AdaptiveDecisionEngine()
-        context, action = _decode_key(context_json), _decode_key(action_json)
-        rows = connection.execute("""
-            SELECT reward, predicted_reward FROM observations
-            WHERE context_json = ? AND action_json = ? ORDER BY id
-        """, (context_json, action_json))
-        for old_reward, old_prediction in rows:
-            engine.observe(context, action, old_reward, predicted_reward=old_prediction)
-        engine.observe(context, action, reward, predicted_reward=predicted_reward)
+        connection.execute("""
+            INSERT INTO pair_stats
+                (context_json, action_json, count, mean, m2,
+                 prediction_error_sum, prediction_count)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(context_json, action_json) DO UPDATE SET
+                count = excluded.count,
+                mean = excluded.mean,
+                m2 = excluded.m2,
+                prediction_error_sum = excluded.prediction_error_sum,
+                prediction_count = excluded.prediction_count
+        """, (context_json, action_json, *state))
 
     def append(
         self, context: Hashable, action: Hashable, reward: float,
@@ -178,7 +284,7 @@ class SQLiteExperienceStore:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
-            self._validate_replayable(
+            next_stats = self._next_pair_stats(
                 connection, context_json, action_json, reward, predicted_reward
             )
             cursor = connection.execute("""
@@ -186,6 +292,7 @@ class SQLiteExperienceStore:
                     (context_json, action_json, reward, predicted_reward, created_at)
                 VALUES (?, ?, ?, ?, ?)
             """, (context_json, action_json, reward, predicted_reward, time.time()))
+            self._write_pair_stats(connection, context_json, action_json, next_stats)
             connection.commit()
             return int(cursor.lastrowid)
         except Exception:
@@ -202,13 +309,7 @@ class SQLiteExperienceStore:
         *,
         predicted_reward: float | None = None,
     ) -> str:
-        """Persist a selection, preferably with its original uncalibrated prediction.
-
-        Decision.predicted_reward is the engine's calibrated value. Supplying
-        the original Candidate.predicted_reward preserves the engine's
-        prediction-error calibration semantics when feedback is replayed.
-        Omitting it retains the historical behavior for backward compatibility.
-        """
+        """Persist a selection, preferably with its original uncalibrated prediction."""
         if not isinstance(decision, Decision):
             raise TypeError("decision must be a NOVARA Decision.")
         context_json = _encode_key(context, "context")
@@ -244,7 +345,7 @@ class SQLiteExperienceStore:
             context_json, action_json, predicted_reward, status = row
             if status != "pending":
                 raise ValueError(f"Decision {decision_id} has already received feedback.")
-            self._validate_replayable(
+            next_stats = self._next_pair_stats(
                 connection, context_json, action_json, reward, predicted_reward
             )
             cursor = connection.execute("""
@@ -253,6 +354,7 @@ class SQLiteExperienceStore:
                 VALUES (?, ?, ?, ?, ?)
             """, (context_json, action_json, reward, predicted_reward, time.time()))
             observation_id = int(cursor.lastrowid)
+            self._write_pair_stats(connection, context_json, action_json, next_stats)
             updated = connection.execute("""
                 UPDATE decisions SET status = 'observed', reward = ?, observation_id = ?
                 WHERE decision_id = ? AND status = 'pending'
