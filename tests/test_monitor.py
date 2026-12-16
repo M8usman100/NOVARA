@@ -55,6 +55,17 @@ class NOVARAMonitorTests(unittest.TestCase):
         self.assertEqual(report["errors"], 1)
         self.assertEqual(report["operations"]["choose"]["count"], 1)
 
+    def test_invalid_observation_is_counted_as_failed_operation(self):
+        monitor = NOVARAMonitor()
+        with self.assertRaises(ValueError):
+            monitor.observe("ctx", "a", float("nan"))
+        report = monitor.report()
+        self.assertEqual(report["health"], "degraded")
+        self.assertEqual(report["errors"], 1)
+        self.assertEqual(report["operations"]["observe"]["count"], 1)
+        self.assertEqual(report["learning"]["observations"], 0)
+        self.assertEqual(report["reward_history"], ())
+
     def test_report_is_read_only(self):
         monitor = NOVARAMonitor()
         monitor.observe("ctx", "a", 0.5)
