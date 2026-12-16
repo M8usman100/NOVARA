@@ -38,4 +38,4 @@ jobs:
       - name: Verify installed package outside the source tree
         run: |
           cd /tmp
-          PYTHONPATH=/tmp/novara-installed python -c "from novara import AdaptiveDecisionEngine, Candidate; from novara_monitor import NOVARAMonitor; from novara_storage import SQLiteExperienceStore; e = AdaptiveDecisionEngine(); d = e.choose('smoke', [Candidate('a', 0.5)]); assert d.action == 'a'; print('installed wheel imports and engine smoke test passed')"
+          PYTHONPATH=/tmp/novara-installed python -c "from novara import AdaptiveDecisionEngine, Candidate; from novara_monitor import NOVARAMonitor; from novara_storage import SQLiteExperienceStore; from novara_search import Document, SearchIndex; e = AdaptiveDecisionEngine(); d = e.choose('smoke', [Candidate('a', 0.5)]); assert d.action == 'a'; index = SearchIndex(); index.add_document(Document('doc', 'NOVARA', 'search smoke')); assert index.search('search')[0].document.id == 'doc'; print('installed wheel imports and engine/search smoke tests passed')"
