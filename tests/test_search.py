@@ -13,7 +13,7 @@ class TokenizationTests(unittest.TestCase):
         self.assertEqual(tokenize("café"), tokenize("cafe\u0301"))
 
     def test_preserves_non_composable_combining_marks(self):
-        self.assertEqual(tokenize("a\\u0338"), ("a\\u0338",))
+        self.assertEqual(tokenize("a̸"), ("a̸",))
 
     def test_rejects_non_string(self):
         with self.assertRaises(TypeError):
