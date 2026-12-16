@@ -1,5 +1,7 @@
 # NOVARA — Adaptive Outcome-Guided Decision Engine
 
+NOVARA is an adaptive decision-ranking engine, not a causal-search or causal-inference system. Peer-relative lift is observational and does not estimate causal effects.
+
 NOVARA is a dependency-free Python research implementation of an adaptive action-ranking policy. The legacy deterministic engine combines a supplied reward estimate, historical prediction-error calibration, an uncertainty bonus, peer-relative observed performance, a diminishing novelty term, and an optional resource-cost penalty. The newer `AdaptivePolicy` API converts the legacy engine's full score—including observational peer lift—into an explicit stochastic action distribution, applies a positive uniform support floor, and returns the exact selection probability when sampling.
 
 Peer-relative lift is descriptive, not causal. Because the policy influences which actions are observed, this signal can suffer from selection bias and confounding. NOVARA is an experimental baseline, not a proven optimal policy or a claim of unprecedented invention.
