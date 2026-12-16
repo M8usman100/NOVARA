@@ -29,7 +29,7 @@ evidence_id = store.add_record(EvidenceRecord(
   from different sources are retained; they are never collapsed into one source.
 - Assessments separately link supporting and contradicting evidence. No consensus
   or confidence is inferred from the number of sources.
-- Writes are append-only. There is no update/delete API.
+- Evidence, assessment, and link tables reject SQL UPDATE/DELETE through database triggers; writes are append-only.
 - Only HTTP(S) source URIs without embedded credentials are accepted. This is URI
   validation, not an SSRF-safe fetcher; network access is deliberately out of scope.
 - Retrieved content is untrusted data. This package never executes it.
@@ -37,4 +37,4 @@ evidence_id = store.add_record(EvidenceRecord(
   requirements. The caller is responsible for deciding whether to store text or
   only an allowed reference/hash.
 
-Schema version: 1. Future schema changes require explicit migrations and tests.
+Schema version: 1. The store requires a file-backed SQLite database; `:memory:` is rejected because each operation uses a separate connection. Future schema changes require explicit migrations and tests.
