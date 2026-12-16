@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from math import isfinite, log
-import re
 from types import MappingProxyType
 import unicodedata
 from typing import Mapping
@@ -24,7 +23,19 @@ def tokenize(text: str) -> tuple[str, ...]:
         raise TypeError("text must be a string.")
     normalized = unicodedata.normalize("NFC", text).casefold()
     normalized = unicodedata.normalize("NFC", normalized)
-    return tuple(match.group(0) for match in _TOKEN_RE.finditer(normalized))
+    tokens: list[str] = []
+    current: list[str] = []
+    for character in normalized:
+        category = unicodedata.category(character)[0]
+        if category in {"L", "N"} or (category == "M" and current):
+            current.append(character)
+        else:
+            if current:
+                tokens.append("".join(current))
+                current.clear()
+    if current:
+        tokens.append("".join(current))
+    return tuple(tokens)
 
 
 @dataclass(frozen=True)
