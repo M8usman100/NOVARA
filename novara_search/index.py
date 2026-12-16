@@ -108,9 +108,15 @@ class SearchIndex:
         if document.id in self._documents:
             raise ValueError(f"document id already exists: {document.id}")
 
-        terms = Counter(tokenize(document.title + " " + document.text))
+        stored_document = Document(
+            id=document.id,
+            title=document.title,
+            text=document.text,
+            metadata=MappingProxyType(dict(document.metadata)),
+        )
+        terms = Counter(tokenize(stored_document.title + " " + stored_document.text))
         length = sum(terms.values())
-        self._documents[document.id] = document
+        self._documents[stored_document.id] = stored_document
         self._terms[document.id] = terms
         self._document_lengths[document.id] = length
         self._total_length += length
