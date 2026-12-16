@@ -316,7 +316,16 @@ class SQLiteEvidenceStore:
             """, (evidence_id,)).fetchone()
         finally:
             connection.close()
-        return EvidenceRecord(*row) if row else None
+        if row is None:
+            return None
+        return EvidenceRecord(
+            evidence_id=row[0], query_id=row[1], parent_query_id=row[2],
+            source_id=row[3], source_type=row[4], source_uri=row[5],
+            retrieved_at=row[6], published_at=row[7], title=row[8], text=row[9],
+            language=row[10], raw_reference=row[11], license=row[12],
+            usage_policy=row[13], parser_version=row[14],
+            normalizer_version=row[15],
+        )
 
     def find_duplicates(self, evidence_id: str) -> list[str]:
         connection = self._connect()
