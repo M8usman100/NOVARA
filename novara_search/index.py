@@ -10,9 +10,6 @@ import unicodedata
 from typing import Mapping
 
 
-_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
-
-
 def tokenize(text: str) -> tuple[str, ...]:
     """Case-fold text and return Unicode alphanumeric tokens.
 
