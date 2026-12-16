@@ -93,5 +93,12 @@ be persisted alongside the external operation so it can be supplied when the
 reward arrives. Manual `append()` remains available for observations that are
 not associated with a recorded decision.
 
-Schema version 1 databases are migrated transactionally to version 2 without
-discarding existing observations.
+Schema versions 1 and 2 are migrated transactionally to version 3 without
+discarding existing observations. The migration builds per-pair running
+aggregates in one ordered pass over the event log. Schema v3 stores `count`,
+`mean`, `m2`, prediction-error sum, and prediction count for each context/action
+pair. Each new append validates and updates these aggregates in the same
+transaction as its event-log insert, avoiding a replay of the pair's full history
+on every write. The event log remains canonical; `load_engine()` still replays
+it in ID order. If a legacy event cannot be represented without numeric overflow,
+the migration fails and rolls back rather than silently losing or corrupting data.
