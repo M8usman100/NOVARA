@@ -15,9 +15,10 @@ outcome-driven adaptation is allowed to influence ranking.
 
 ## Architecture stages
 
-1. **Lexical retrieval foundation (current PR):** Unicode-aware tokenization,
-   in-memory inverted index, BM25 scoring, stable tie-breaking, and additive score
-   explanations. No external runtime dependencies.
+1. **Lexical retrieval foundation (current PR):** NFC-normalized Unicode tokenization
+   that preserves combining marks, in-memory inverted index, BM25 scoring, stable
+   tie-breaking without a per-query full-corpus scan, and additive score explanations.
+   No external runtime dependencies.
 2. **Query understanding:** normalization, phrase/compound-query parsing, explicit
    query intent representation, and conservative decomposition. Preserve the
    original query and avoid destructive rewrites.
