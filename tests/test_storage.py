@@ -225,5 +225,99 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(migrated.pending_decisions(), [])
 
 
+    def test_schema_v3_keeps_running_stats_in_sync_with_event_log(self):
+        self.store.append("ctx", "a", 0.8, predicted_reward=0.5)
+        self.store.append("ctx", "a", 0.6, predicted_reward=0.7)
+        connection = sqlite3.connect(self.path)
+        try:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            row = connection.execute("""
+                SELECT count, mean, m2, prediction_error_sum, prediction_count
+                FROM pair_stats
+                WHERE context_json = ? AND action_json = ?
+            """, ('{"type":"str","value":"ctx"}',
+                  '{"type":"str","value":"a"}')).fetchone()
+        finally:
+            connection.close()
+        self.assertEqual(version, 3)
+        self.assertEqual(row[0], 2)
+        self.assertAlmostEqual(row[1], 0.7)
+        self.assertAlmostEqual(row[2], 0.02)
+        self.assertAlmostEqual(row[3], 0.2)
+        self.assertEqual(row[4], 2)
+
+    def test_schema_v2_is_migrated_transactionally_and_backfilled(self):
+        legacy_path = Path(self.temp_dir.name) / "legacy-v2.sqlite3"
+        connection = sqlite3.connect(legacy_path)
+        try:
+            connection.executescript("""
+                CREATE TABLE observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    reward REAL NOT NULL, predicted_reward REAL,
+                    created_at REAL NOT NULL
+                );
+                CREATE TABLE decisions (
+                    decision_id TEXT PRIMARY KEY,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    predicted_reward REAL NOT NULL, selected_at REAL NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'observed')),
+                    reward REAL, observation_id INTEGER UNIQUE,
+                    FOREIGN KEY (observation_id) REFERENCES observations(id)
+                );
+                CREATE INDEX decisions_status_selected
+                    ON decisions(status, selected_at);
+                PRAGMA user_version = 2;
+            """)
+            connection.executemany("""
+                INSERT INTO observations
+                    (context_json, action_json, reward, predicted_reward, created_at)
+                VALUES (?, ?, ?, ?, ?)
+            """, [
+                ('{"type":"str","value":"ctx"}',
+                 '{"type":"str","value":"a"}', 0.8, 0.5, 1.0),
+                ('{"type":"str","value":"ctx"}',
+                 '{"type":"str","value":"a"}', 0.6, 0.7, 2.0),
+            ])
+            connection.commit()
+        finally:
+            connection.close()
+
+        migrated = SQLiteExperienceStore(legacy_path)
+        connection = sqlite3.connect(legacy_path)
+        try:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            stats = connection.execute(
+                "SELECT count, mean, m2, prediction_error_sum, prediction_count FROM pair_stats"
+            ).fetchone()
+        finally:
+            connection.close()
+        self.assertEqual(version, 3)
+        self.assertEqual(stats[0], 2)
+        self.assertAlmostEqual(stats[1], 0.7)
+        self.assertAlmostEqual(stats[2], 0.02)
+        self.assertAlmostEqual(stats[3], 0.2)
+        self.assertEqual(stats[4], 2)
+        self.assertAlmostEqual(
+            migrated.load_engine().report("ctx", "a")["mean_reward"], 0.7
+        )
+
+    def test_prediction_error_sum_overflow_does_not_write(self):
+        self.store.append("ctx", "a", 1e308, predicted_reward=0.0)
+        with self.assertRaisesRegex(ValueError, "overflow"):
+            self.store.append("ctx", "a", 1e308, predicted_reward=0.0)
+        self.assertEqual(self.store.count(), 1)
+        connection = sqlite3.connect(self.path)
+        try:
+            row = connection.execute(
+                "SELECT count, prediction_error_sum FROM pair_stats"
+            ).fetchone()
+        finally:
+            connection.close()
+        self.assertEqual(row[0], 1)
+        self.assertEqual(row[1], 1e308)
+
+
 if __name__ == "__main__":
     unittest.main()
