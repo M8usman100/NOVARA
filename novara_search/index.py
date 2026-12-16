@@ -66,6 +66,8 @@ class SearchIndex:
         self._postings: dict[str, dict[str, int]] = defaultdict(dict)
         self._document_lengths: dict[str, int] = {}
         self._total_length = 0
+        self._insertion_order: dict[str, int] = {}
+        self._next_insertion_order = 0
 
     @staticmethod
     def _finite_number(value: float, name: str) -> float:
@@ -112,6 +114,8 @@ class SearchIndex:
         self._terms[document.id] = terms
         self._document_lengths[document.id] = length
         self._total_length += length
+        self._insertion_order[document.id] = self._next_insertion_order
+        self._next_insertion_order += 1
         for term, frequency in terms.items():
             self._postings[term][document.id] = frequency
 
@@ -125,6 +129,7 @@ class SearchIndex:
 
         terms = self._terms.pop(document_id)
         self._total_length -= self._document_lengths.pop(document_id)
+        del self._insertion_order[document_id]
         for term in terms:
             postings = self._postings[term]
             del postings[document_id]
@@ -173,8 +178,6 @@ class SearchIndex:
                     raise ArithmeticError("BM25 produced a non-finite score.")
                 scores[document_id].append((term, contribution))
 
-        insertion_order = {document_id: position
-                           for position, document_id in enumerate(self._documents)}
         ranked = [
             SearchResult(
                 document=self._documents[document_id],
@@ -183,7 +186,9 @@ class SearchIndex:
             )
             for document_id, contributions in scores.items()
         ]
+        if any(not isfinite(result.score) for result in ranked):
+            raise ArithmeticError("BM25 produced a non-finite aggregate score.")
         ranked.sort(key=lambda result: (
-            -result.score, insertion_order[result.document.id]
+            -result.score, self._insertion_order[result.document.id]
         ))
         return ranked[:limit]
