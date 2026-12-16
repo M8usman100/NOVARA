@@ -151,6 +151,7 @@ class AdaptiveDecisionEngine:
     def _score(
         self, context: Hashable, feasible: list[Candidate]
     ) -> list[Decision]:
+        ranked: list[Decision] = []
         total = self._context_trials.get(context, 0)
         peer_means = [
             stats.mean for item in feasible
