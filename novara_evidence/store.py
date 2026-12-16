@@ -191,6 +191,8 @@ class SQLiteEvidenceStore:
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a positive finite number.")
         self.path = str(path)
+        if self.path == ":memory:":
+            raise ValueError("Use a file-backed database; :memory: is unsupported across per-operation connections.")
         self.timeout = float(timeout)
         self._initialize()
 
@@ -272,6 +274,17 @@ class SQLiteEvidenceStore:
             )}
             if not required.issubset(tables):
                 raise RuntimeError("Evidence database is missing required tables.")
+            # Enforce immutability in SQLite itself, not only through the Python API.
+            for table in ("evidence_records", "evidence_assessments", "assessment_evidence"):
+                for operation in ("UPDATE", "DELETE"):
+                    trigger = f"immutable_{table}_{operation.lower()}"
+                    connection.execute(
+                        f"""CREATE TRIGGER IF NOT EXISTS {trigger}
+                        BEFORE {operation} ON {table}
+                        BEGIN
+                            SELECT RAISE(ABORT, 'evidence store is append-only');
+                        END"""
+                    )
         finally:
             connection.close()
 
@@ -393,6 +406,35 @@ class SQLiteEvidenceStore:
         finally:
             connection.close()
         return item.assessment_id
+
+
+    def get_assessment(self, assessment_id: str) -> EvidenceAssessment | None:
+        """Return an assessment with its evidence links in deterministic order."""
+        connection = self._connect()
+        try:
+            row = connection.execute("""
+                SELECT assessment_id, claim, claim_type, assessment_method,
+                       model_or_rule_version, status, confidence, assessed_at
+                FROM evidence_assessments WHERE assessment_id = ?
+            """, (assessment_id,)).fetchone()
+            if row is None:
+                return None
+            links = connection.execute("""
+                SELECT evidence_id, role FROM assessment_evidence
+                WHERE assessment_id = ?
+                ORDER BY role, evidence_id
+            """, (assessment_id,)).fetchall()
+        finally:
+            connection.close()
+        supporting = tuple(evidence_id for evidence_id, role in links if role == "supports")
+        contradicting = tuple(evidence_id for evidence_id, role in links if role == "contradicts")
+        return EvidenceAssessment(
+            assessment_id=row[0], claim=row[1], claim_type=row[2],
+            assessment_method=row[3], model_or_rule_version=row[4],
+            status=row[5], confidence=row[6], assessed_at=row[7],
+            supporting_evidence_ids=supporting,
+            contradicting_evidence_ids=contradicting,
+        )
 
     def count(self) -> int:
         connection = self._connect()
