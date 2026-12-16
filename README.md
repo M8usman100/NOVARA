@@ -12,8 +12,8 @@ Peer-relative lift is descriptive, not causal. Because the policy influences whi
 - No third-party runtime dependencies
 
 ```bash
-git clone https://github.com/M8usman100/novara-causal-search.git
-cd novara-causal-search
+git clone https://github.com/M8usman100/NOVARA.git
+cd NOVARA
 python -m unittest discover -s tests -v
 python examples/basic.py
 ```
@@ -125,8 +125,8 @@ to `None`, booleans, integers, finite floats, and strings; arbitrary objects are
 never pickled. Engine hyperparameters must be supplied again during recovery.
 
 Selected decisions can also be assigned unique IDs and receive delayed rewards
-exactly once, even when feedback arrives out of order. Schema v1 databases are
-migrated to v2 without losing observations. See [SQLite persistence documentation](docs/persistence.md)
+exactly once, even when feedback arrives out of order. Schema v1 and v2 databases are
+migrated transactionally to v3 without losing observations or their learning statistics. See [SQLite persistence documentation](docs/persistence.md)
 for the API and storage limitations. This adapter does not make the core engine thread-safe.
 
 ## End-to-end application integration
