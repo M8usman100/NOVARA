@@ -9,7 +9,7 @@ import re
 from typing import Mapping
 
 
-_TOKEN_RE = re.compile(r"[^\\W_]+", re.UNICODE)
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 
 
 def tokenize(text: str) -> tuple[str, ...]:
