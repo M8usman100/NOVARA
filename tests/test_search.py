@@ -10,7 +10,7 @@ class TokenizationTests(unittest.TestCase):
         self.assertEqual(tokenize("NOVARA Café 你好"), ("novara", "café", "你好"))
 
     def test_normalizes_canonically_equivalent_unicode(self):
-        self.assertEqual(tokenize("café"), tokenize("cafe\\u0301"))
+        self.assertEqual(tokenize("café"), tokenize("cafe\u0301"))
 
     def test_rejects_non_string(self):
         with self.assertRaises(TypeError):
