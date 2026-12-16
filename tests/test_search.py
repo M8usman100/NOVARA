@@ -9,6 +9,9 @@ class TokenizationTests(unittest.TestCase):
     def test_casefolds_and_preserves_unicode_words(self):
         self.assertEqual(tokenize("NOVARA Café 你好"), ("novara", "café", "你好"))
 
+    def test_normalizes_canonically_equivalent_unicode(self):
+        self.assertEqual(tokenize("café"), tokenize("cafe\\u0301"))
+
     def test_rejects_non_string(self):
         with self.assertRaises(TypeError):
             tokenize(None)
@@ -61,6 +64,24 @@ class SearchIndexTests(unittest.TestCase):
         self.assertFalse(self.index.remove_document("missing"))
         self.assertEqual(self.index.document_count, 2)
         self.assertEqual([r.document.id for r in self.index.search("apple")], ["a"])
+
+    def test_metadata_is_snapshotted_on_insert(self):
+        metadata = {"source": "original"}
+        index = SearchIndex()
+        index.add_document(Document("snapshot", "", "alpha", metadata))
+        metadata["source"] = "mutated"
+        result = index.search("alpha")[0]
+        self.assertEqual(result.document.metadata["source"], "original")
+        with self.assertRaises(TypeError):
+            result.document.metadata["source"] = "changed"
+
+    def test_remove_and_reinsert_moves_document_to_end_of_ties(self):
+        index = SearchIndex()
+        index.add_document(Document("a", "", "same"))
+        index.add_document(Document("b", "", "same"))
+        index.remove_document("a")
+        index.add_document(Document("a", "", "same"))
+        self.assertEqual([r.document.id for r in index.search("same")], ["b", "a"])
 
     def test_duplicate_ids_are_rejected(self):
         with self.assertRaises(ValueError):
