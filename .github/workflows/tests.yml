@@ -21,3 +21,11 @@ jobs:
       - run: python examples/basic.py
       - run: python examples/integration.py --db /tmp/novara-integration.sqlite3
       - run: python -m benchmarks.runner --seeds 3 --horizon 100 --output-dir /tmp/novara-benchmark
+      - name: Build wheel
+        run: python -m pip wheel --no-deps --wheel-dir /tmp/novara-wheel .
+      - name: Install wheel without runtime dependencies
+        run: python -m pip install --no-deps --target /tmp/novara-installed /tmp/novara-wheel/*.whl
+      - name: Verify installed package outside the source tree
+        run: |
+          cd /tmp
+          PYTHONPATH=/tmp/novara-installed python -c "from novara import AdaptiveDecisionEngine, Candidate; from novara_monitor import NOVARAMonitor; from novara_storage import SQLiteExperienceStore; e = AdaptiveDecisionEngine(); d = e.choose('smoke', [Candidate('a', 0.5)]); assert d.action == 'a'; print('installed wheel imports and engine smoke test passed')"
