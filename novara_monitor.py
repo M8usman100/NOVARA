@@ -93,17 +93,27 @@ class NOVARAMonitor:
         *,
         predicted_reward: float | None = None,
     ) -> None:
-        reward_value = AdaptiveDecisionEngine._number(reward, "reward")
-        prediction_value = (
-            AdaptiveDecisionEngine._number(predicted_reward, "predicted_reward")
-            if predicted_reward is not None else None
-        )
-        error = (
-            reward_value - prediction_value
-            if prediction_value is not None else None
-        )
-        if error is not None:
-            AdaptiveDecisionEngine._number(error, "prediction_error")
+        started = perf_counter_ns()
+        try:
+            reward_value = AdaptiveDecisionEngine._number(reward, "reward")
+            prediction_value = (
+                AdaptiveDecisionEngine._number(predicted_reward, "predicted_reward")
+                if predicted_reward is not None else None
+            )
+            error = (
+                reward_value - prediction_value
+                if prediction_value is not None else None
+            )
+            if error is not None:
+                AdaptiveDecisionEngine._number(error, "prediction_error")
+
+            self.engine.observe(
+                context, action, reward_value, predicted_reward=prediction_value
+            )
+        except Exception:
+            self._finish_operation("observe", started, True)
+            raise
+        self._finish_operation("observe", started, False)
 
         count = self._reward_count + 1
         mean = _update_mean(self._reward_mean, reward_value, count)
@@ -112,16 +122,6 @@ class NOVARAMonitor:
         if error is not None:
             error_count += 1
             error_mean = _update_mean(error_mean, error, error_count)
-
-        started = perf_counter_ns()
-        try:
-            self.engine.observe(
-                context, action, reward_value, predicted_reward=prediction_value
-            )
-        except Exception:
-            self._finish_operation("observe", started, True)
-            raise
-        self._finish_operation("observe", started, False)
 
         self._reward_count = count
         self._reward_mean = mean
