@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "novara-decision-engine"
 version = "0.1.0"
-description = "An adaptive outcome-guided decision ranking research baseline"
+description = "An adaptive decision engine with an extensible hybrid search subsystem"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -13,3 +13,4 @@ authors = [{ name = "NOVARA contributors" }]
 
 [tool.setuptools]
 py-modules = ["novara", "novara_storage", "novara_monitor"]
+packages = ["novara_search"]
