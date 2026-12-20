@@ -254,7 +254,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "evolve-search":
             if not 1 <= args.limit <= 100000:
                 raise ValueError("evolve-search limit must be between 1 and 100000.")
-            history = SQLiteExperienceStore(args.learning_db).decision_history(limit=args.limit)
+            history = SQLiteExperienceStore(args.learning_db).decision_history(
+                limit=args.limit, newest_first=True,
+            )
             report = run_search_policy_evolution(
                 history,
                 development_fraction=args.development_fraction,
