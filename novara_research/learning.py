@@ -107,15 +107,51 @@ class SearchLearningAdapter:
             Candidate(action=uri, predicted_reward=predictions[uri])
             for uri in by_uri
         ]
-        selected = self.policy.sample(context, candidates, rng=rng)
+        distribution = self.policy.distribution(context, candidates)
+        source = rng if rng is not None else random
+        draw = source.random()
+        cumulative = 0.0
+        selected = distribution[-1]
+        for item in distribution:
+            cumulative += item.probability
+            if draw < cumulative:
+                selected = item
+                break
+
         decision = selected.decision
         predicted = predictions[decision.action]
+        candidate_stats = []
+        for candidate, probability in zip(candidates, distribution):
+            stats = self.engine.report(context, candidate.action)
+            candidate_stats.append({
+                "action": candidate.action,
+                "count": stats["count"],
+                "mean_reward": stats["mean_reward"],
+                "prediction_bias": stats["prediction_bias"],
+                "peer_lift": probability.decision.peer_lift,
+            })
+        policy_state = {
+            "schema_version": 1,
+            "context_trials": self.engine._context_trials.get(context, 0),
+            "engine": {
+                "exploration": self.engine.exploration,
+                "peer_weight": self.engine.peer_weight,
+                "novelty_weight": self.engine.novelty_weight,
+                "cost_weight": self.engine.cost_weight,
+            },
+            "policy": {
+                "exploration_floor": self.policy.exploration_floor,
+                "temperature": self.policy.temperature,
+            },
+            "candidate_stats": candidate_stats,
+        }
         decision_id = self.store.record_decision(
             context,
             decision,
             predicted_reward=predicted,
             selection_probability=selected.probability,
             candidate_set=candidates,
+            policy_state=policy_state,
         )
         self._pending[decision_id] = (
             context, decision.action, predicted, selected.probability,

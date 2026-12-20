@@ -23,6 +23,50 @@ class OffPolicyEvaluationTests(unittest.TestCase):
             _row("query-hash-2", "https://b.example/item", 0.0),
         ]
 
+    def test_logged_configuration_replays_behavior_propensity(self):
+        import math
+
+        configuration = {
+            "exploration": 0.0,
+            "peer_weight": 0.0,
+            "novelty_weight": 0.0,
+            "cost_weight": 0.0,
+            "temperature": 0.5,
+            "exploration_floor": 0.2,
+        }
+        exp_a = math.exp((0.9 - 0.9) / 0.5)
+        exp_b = math.exp((0.1 - 0.9) / 0.5)
+        probability_a = 0.1 + 0.8 * exp_a / (exp_a + exp_b)
+        row = _row("query-hash-1", "https://a.example/item", 0.7, probability=probability_a)
+        row["policy_state"] = {
+            "schema_version": 1,
+            "context_trials": 0,
+            "candidate_stats": [
+                {"action": "https://a.example/item", "count": 0, "mean_reward": 0.0,
+                 "prediction_bias": 0.0, "peer_lift": 0.0},
+                {"action": "https://b.example/item", "count": 0, "mean_reward": 0.0,
+                 "prediction_bias": 0.0, "peer_lift": 0.0},
+            ],
+        }
+        result = evaluate_logged_policy(
+            [row], configuration, bootstrap_samples=100,
+            min_contexts=1, min_effective_sample_size=0,
+        )
+        self.assertEqual(result.target_policy, "configuration")
+        self.assertAlmostEqual(result.ips, 0.7)
+        self.assertAlmostEqual(result.snips, 0.7)
+        self.assertAlmostEqual(result.effective_sample_size, 1.0)
+
+    def test_configuration_without_policy_state_is_skipped(self):
+        configuration = {
+            "exploration": 0.8, "peer_weight": 0.25, "novelty_weight": 0.1,
+            "cost_weight": 0.05, "temperature": 0.1, "exploration_floor": 0.1,
+        }
+        with self.assertRaisesRegex(ValueError, "no completed decisions"):
+            evaluate_logged_policy(
+                self.history, configuration, bootstrap_samples=100,
+            )
+
     def test_bm25_top_ips_snips_and_effective_sample_size(self):
         result = evaluate_logged_policy(
             self.history, "bm25_top", bootstrap_samples=100,

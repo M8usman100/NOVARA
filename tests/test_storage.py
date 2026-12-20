@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import tempfile
 import threading
@@ -251,6 +252,77 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(migrated.pending_decisions(), [])
 
 
+    def test_schema_v5_migration_adds_nullable_policy_state_snapshot(self):
+        legacy_path = Path(self.temp_dir.name) / "legacy-v5.sqlite3"
+        connection = sqlite3.connect(legacy_path)
+        try:
+            connection.executescript("""
+                CREATE TABLE observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    reward REAL NOT NULL, predicted_reward REAL, created_at REAL NOT NULL
+                );
+                CREATE TABLE decisions (
+                    decision_id TEXT PRIMARY KEY,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    predicted_reward REAL NOT NULL,
+                    selection_probability REAL CHECK (
+                        selection_probability IS NULL OR
+                        (selection_probability > 0 AND selection_probability <= 1)
+                    ),
+                    candidate_set_json TEXT,
+                    selected_at REAL NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'observed')),
+                    reward REAL, observation_id INTEGER UNIQUE,
+                    FOREIGN KEY (observation_id) REFERENCES observations(id)
+                );
+                CREATE INDEX decisions_status_selected ON decisions(status, selected_at);
+                CREATE TABLE pair_stats (
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    count INTEGER NOT NULL CHECK (count > 0), mean REAL NOT NULL,
+                    m2 REAL NOT NULL, prediction_error_sum REAL NOT NULL,
+                    prediction_count INTEGER NOT NULL CHECK (prediction_count >= 0),
+                    PRIMARY KEY (context_json, action_json)
+                );
+                PRAGMA user_version = 5;
+            """)
+            connection.execute(
+                """
+                INSERT INTO decisions
+                    (decision_id, context_json, action_json, predicted_reward,
+                     selection_probability, candidate_set_json, selected_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "pending-v5",
+                    json.dumps({"type": "str", "value": "ctx"}),
+                    json.dumps({"type": "str", "value": "source"}),
+                    0.4, 0.25,
+                    json.dumps([{
+                        "action_json": json.dumps({"type": "str", "value": "source"}),
+                        "predicted_reward": 0.4, "cost": 0.0,
+                    }]),
+                    1.0,
+                ),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        migrated = SQLiteExperienceStore(legacy_path)
+        pending = migrated.pending_decisions()
+        self.assertEqual(pending[0]["decision_id"], "pending-v5")
+        self.assertIsNone(pending[0]["policy_state"])
+        connection = sqlite3.connect(legacy_path)
+        try:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
+        finally:
+            connection.close()
+        self.assertEqual(version, 6)
+        self.assertIn("policy_state_json", columns)
+
     def test_schema_v5_keeps_running_stats_in_sync_with_event_log(self):
         self.store.append("ctx", "a", 0.8, predicted_reward=0.5)
         self.store.append("ctx", "a", 0.6, predicted_reward=0.7)
@@ -265,7 +337,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
                   '{"type":"str","value":"a"}')).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertEqual(row[0], 2)
         self.assertAlmostEqual(row[1], 0.7)
         self.assertAlmostEqual(row[2], 0.02)
@@ -319,7 +391,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             ).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertEqual(stats[0], 2)
         self.assertAlmostEqual(stats[1], 0.7)
         self.assertAlmostEqual(stats[2], 0.02)
@@ -379,9 +451,10 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertIn("selection_probability", columns)
         self.assertIn("candidate_set_json", columns)
+        self.assertIn("policy_state_json", columns)
 
     def test_record_decision_persists_candidate_snapshot_and_history(self):
         engine = AdaptiveDecisionEngine(
@@ -392,6 +465,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         decision_id = self.store.record_decision(
             "ctx", decision, predicted_reward=0.6,
             selection_probability=0.7, candidate_set=candidates,
+            policy_state={"schema_version": 1, "context_trials": 0},
         )
         pending = self.store.pending_decisions()[0]
         self.assertEqual(pending["decision_id"], decision_id)
@@ -399,6 +473,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             {"action": "a", "predicted_reward": 0.6, "cost": 0.0},
             {"action": "b", "predicted_reward": 0.4, "cost": 0.0},
         ])
+        self.assertEqual(pending["policy_state"], {"schema_version": 1, "context_trials": 0})
         self.store.record_feedback(decision_id, 0.9)
         history = self.store.decision_history()
         self.assertEqual(len(history), 1)
@@ -406,6 +481,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(history[0]["reward"], 0.9)
         self.assertEqual(history[0]["selection_probability"], 0.7)
         self.assertEqual(history[0]["candidate_set"], pending["candidate_set"])
+        self.assertEqual(history[0]["policy_state"], pending["policy_state"])
         self.assertIsNotNone(history[0]["observed_at"])
 
     def test_record_decision_rejects_invalid_candidate_snapshots(self):
@@ -472,7 +548,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertIn("candidate_set_json", columns)
 
     def test_prediction_error_sum_overflow_does_not_write(self):

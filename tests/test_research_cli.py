@@ -134,6 +134,14 @@ class ResearchCliTests(unittest.TestCase):
             decision_id = store.record_decision(
                 context, selected.decision, selection_probability=selected.probability,
                 candidate_set=candidates,
+                policy_state={
+                    "schema_version": 1, "context_trials": 0,
+                    "candidate_stats": [
+                        {"action": candidate.action, "count": 0, "mean_reward": 0.0,
+                         "prediction_bias": 0.0, "peer_lift": 0.0}
+                        for candidate in candidates
+                    ],
+                },
             )
             store.record_feedback(decision_id, 1.0)
         code, result = self.run_cli([
@@ -144,6 +152,17 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual(result["decision_count"], 12)
         self.assertEqual(result["estimates"]["bm25_top"]["valid_decisions"], 12)
         self.assertEqual(result["estimates"]["uniform"]["unique_contexts"], 12)
+        configuration = {
+            "exploration": 0.8, "peer_weight": 0.25, "novelty_weight": 0.1,
+            "cost_weight": 0.05, "temperature": 0.1, "exploration_floor": 0.1,
+        }
+        code, configured = self.run_cli([
+            "off-policy", "--learning-db", self.learning_db,
+            "--bootstrap-samples", "100", "--min-ess", "1",
+            "--configuration-json", json.dumps(configuration),
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(configured["estimates"]["configuration"]["valid_decisions"], 12)
 
     def test_consensus_cli_reports_target_and_donor_evidence_separately(self):
         store = SQLiteEvidenceStore(self.db)
