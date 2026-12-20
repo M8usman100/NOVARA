@@ -251,7 +251,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(migrated.pending_decisions(), [])
 
 
-    def test_schema_v3_keeps_running_stats_in_sync_with_event_log(self):
+    def test_schema_v4_keeps_running_stats_in_sync_with_event_log(self):
         self.store.append("ctx", "a", 0.8, predicted_reward=0.5)
         self.store.append("ctx", "a", 0.6, predicted_reward=0.7)
         connection = sqlite3.connect(self.path)
