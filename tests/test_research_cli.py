@@ -59,11 +59,19 @@ class ResearchCliTests(unittest.TestCase):
             "--learning-db", self.learning_db, "--query-id", "q-cli",
         ])
         self.assertEqual(code, 0)
+        self.assertGreater(selected["selection_probability"], 0.0)
+        code, pending = self.run_cli(["pending", "--learning-db", self.learning_db])
+        self.assertEqual(code, 0)
+        self.assertEqual(pending["count"], 1)
+        self.assertEqual(pending["decisions"][0]["selection_probability"], selected["selection_probability"])
         code, feedback = self.run_cli([
             "feedback", selected["decision_id"], "0.9", "--learning-db", self.learning_db,
         ])
         self.assertEqual(code, 0)
         self.assertEqual(feedback["reward"], 0.9)
+        code, pending = self.run_cli(["pending", "--learning-db", self.learning_db])
+        self.assertEqual(code, 0)
+        self.assertEqual(pending["count"], 0)
         code, report = self.run_cli([
             "learning-report", "causal discovery", selected["source_uri"],
             "--learning-db", self.learning_db,
