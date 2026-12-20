@@ -1,10 +1,13 @@
 """NOVARA evidence retrieval, review and feedback learning."""
 from .learning import SearchLearningAdapter, SearchLearningDecision
+from .off_policy import OffPolicyEstimate, evaluate_logged_policy
 from .retrieval import EvidenceRetriever, EvidenceSearchResult
 from .workspace import EvidenceResearchWorkspace
 
 __all__ = [
     "EvidenceResearchWorkspace",
+    "OffPolicyEstimate",
+    "evaluate_logged_policy",
     "EvidenceRetriever",
     "EvidenceSearchResult",
     "SearchLearningAdapter",

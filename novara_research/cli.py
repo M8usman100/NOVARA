@@ -10,6 +10,7 @@ from novara_evidence import EvidenceAssessment, SQLiteEvidenceStore
 from novara_ingest import BraveSearchProvider, SearchRequest
 from novara_storage import SQLiteExperienceStore
 from .learning import SearchLearningAdapter
+from .off_policy import evaluate_logged_policy
 from .retrieval import EvidenceRetriever
 from .workspace import EvidenceResearchWorkspace
 
@@ -62,6 +63,15 @@ def _parser() -> argparse.ArgumentParser:
     feedback.add_argument("decision_id")
     feedback.add_argument("reward", type=float)
     feedback.add_argument("--learning-db", default="novara-learning.sqlite3")
+
+    off_policy = commands.add_parser("off-policy", help="Compare BM25-top and uniform baselines using logged propensities.")
+    off_policy.add_argument("--learning-db", default="novara-learning.sqlite3")
+    off_policy.add_argument("--limit", type=int, default=10000)
+    off_policy.add_argument("--max-weight", type=float)
+    off_policy.add_argument("--bootstrap-samples", type=int, default=1000)
+    off_policy.add_argument("--seed", type=int, default=0)
+    off_policy.add_argument("--min-contexts", type=int, default=10)
+    off_policy.add_argument("--min-ess", type=float, default=20.0)
 
     learning_report = commands.add_parser("learning-report", help="Report learned outcomes for a query/source pair.")
     learning_report.add_argument("query")
@@ -156,6 +166,22 @@ def main(argv: list[str] | None = None) -> int:
             learner = SearchLearningAdapter(SQLiteExperienceStore(args.learning_db))
             observation_id = learner.record_feedback(args.decision_id, args.reward)
             _emit({"observation_id": observation_id, "decision_id": args.decision_id, "reward": args.reward})
+            return 0
+
+        if args.command == "off-policy":
+            if not 1 <= args.limit <= 100000:
+                raise ValueError("off-policy limit must be between 1 and 100000.")
+            history = SQLiteExperienceStore(args.learning_db).decision_history(limit=args.limit)
+            reports = {
+                policy: asdict(evaluate_logged_policy(
+                    history, policy, max_weight=args.max_weight,
+                    bootstrap_samples=args.bootstrap_samples, seed=args.seed,
+                    min_contexts=args.min_contexts,
+                    min_effective_sample_size=args.min_ess,
+                ))
+                for policy in ("bm25_top", "uniform")
+            }
+            _emit({"decision_count": len(history), "estimates": reports})
             return 0
 
         if args.command == "learning-report":

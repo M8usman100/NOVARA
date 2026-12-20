@@ -1,11 +1,14 @@
 import contextlib
 import io
 import json
+import random
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from novara_ingest import FixtureSearchProvider, SearchHit, SearchResponse
+from novara import AdaptiveDecisionEngine, AdaptivePolicy, Candidate
+from novara_storage import SQLiteExperienceStore
 from novara_research.cli import main
 
 class ResearchCliTests(unittest.TestCase):
@@ -88,6 +91,32 @@ class ResearchCliTests(unittest.TestCase):
                          "--learning-db", self.learning_db])
         self.assertEqual(code, 2)
         self.assertIn("select limit must be between 1 and 1000", errors.getvalue())
+
+
+    def test_off_policy_cli_reads_candidate_snapshots_and_propensities(self):
+        store = SQLiteExperienceStore(self.learning_db)
+        candidates = [
+            Candidate("https://a.example/item", 0.9),
+            Candidate("https://b.example/item", 0.1),
+        ]
+        for index in range(12):
+            context = f"query-context-{index}"
+            selected = AdaptivePolicy(AdaptiveDecisionEngine()).sample(
+                context, candidates, rng=random.Random(index),
+            )
+            decision_id = store.record_decision(
+                context, selected.decision, selection_probability=selected.probability,
+                candidate_set=candidates,
+            )
+            store.record_feedback(decision_id, 1.0)
+        code, result = self.run_cli([
+            "off-policy", "--learning-db", self.learning_db,
+            "--bootstrap-samples", "100", "--min-ess", "1",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(result["decision_count"], 12)
+        self.assertEqual(result["estimates"]["bm25_top"]["valid_decisions"], 12)
+        self.assertEqual(result["estimates"]["uniform"]["unique_contexts"], 12)
 
     def test_provider_failure_is_reported_without_traceback(self):
         errors = io.StringIO()

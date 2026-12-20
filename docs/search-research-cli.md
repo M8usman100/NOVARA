@@ -36,6 +36,14 @@ python -m novara_research learning-report "causal discovery" "https://source.exa
 
 Rewards must be finite values from 0 to 1. Use the same normalized query text and exact canonical source URL when requesting a learning report. Pending decisions survive process restarts and can be recovered with `pending`. Each pending record includes its propensity and pseudonymous query context. Run one active learner process per learning database; concurrent adapter instances are not synchronized.
 
+## Evaluate logged decisions
+
+```bash
+python -m novara_research off-policy --learning-db data/learning.sqlite3 --min-contexts 10 --min-ess 20
+```
+
+The command estimates BM25-top and uniform baselines using IPS/SNIPS from logged propensities and candidate snapshots. It reports effective sample size, clustered confidence intervals, skipped legacy/pending rows, and a conservative comparison gate. It does not change the learner or adopt parameters.
+
 ## Review a claim
 
 ```bash
