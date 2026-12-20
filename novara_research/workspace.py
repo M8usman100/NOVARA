@@ -22,6 +22,8 @@ class EvidenceResearchWorkspace:
     def review_claim(self,claim:str,*,assessment_method:str,status:str,
         supporting_evidence_ids:Iterable[str]=(),contradicting_evidence_ids:Iterable[str]=(),
         confidence:float|None=None,claim_type:str="unspecified",model_or_rule_version:str="1")->str:
+        if isinstance(supporting_evidence_ids, (str, bytes)) or isinstance(contradicting_evidence_ids, (str, bytes)):
+            raise TypeError("Evidence ID collections must be iterables of IDs, not strings.")
         assessment=EvidenceAssessment(claim=claim,assessment_method=assessment_method,status=status,
             supporting_evidence_ids=tuple(supporting_evidence_ids),contradicting_evidence_ids=tuple(contradicting_evidence_ids),
             confidence=confidence,claim_type=claim_type,model_or_rule_version=model_or_rule_version)
