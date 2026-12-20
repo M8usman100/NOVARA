@@ -33,9 +33,11 @@ def _query_context(query: str) -> str:
 class SearchLearningAdapter:
     """Learn from explicit 0–1 relevance feedback on retrieved evidence.
 
-    The query context is stored as a SHA-256 digest, not raw query text. Actions
-    are canonical source URLs so repeated URLs can accumulate feedback across
-    repeated searches. Use one active adapter instance per experience database.
+    The policy samples with a non-zero support floor and persists the exact
+    selection propensity alongside each decision. The propensity is not a
+    relevance probability. Query contexts are SHA-256 pseudonyms, not anonymity:
+    low-entropy queries may be guessed, so do not use sensitive search terms.
+    Actions are canonical source URLs. Use one active adapter per database.
     """
 
     def __init__(
