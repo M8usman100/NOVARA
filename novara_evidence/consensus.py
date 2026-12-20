@@ -67,9 +67,33 @@ def _effective_units(
     content_clusters = {
         _content_fingerprint(record) for record in eligible_records
     }
-    # Conservative cap: repeated articles across hosts and multiple articles
-    # from one host cannot inflate the number of effective source units.
-    return len(hosts), len(content_clusters), min(len(hosts), len(content_clusters))
+
+    # Count a source unit only when one host can be paired with one distinct
+    # content cluster. A min(host_count, cluster_count) cap alone is unsafe:
+    # the host/content graph may not contain a matching of that size.
+    host_to_cluster: dict[str, str] = {}
+    clusters_by_host: dict[str, set[str]] = {}
+    for record in eligible_records:
+        clusters_by_host.setdefault(_host(record), set()).add(
+            _content_fingerprint(record)
+        )
+
+    def assign(host: str, seen: set[str]) -> bool:
+        for cluster in sorted(clusters_by_host[host]):
+            if cluster in seen:
+                continue
+            seen.add(cluster)
+            previous_host = host_to_cluster.get(cluster)
+            if previous_host is None or assign(previous_host, seen):
+                host_to_cluster[cluster] = host
+                return True
+        return False
+
+    units = sum(
+        1 for host in sorted(clusters_by_host)
+        if assign(host, set())
+    )
+    return len(hosts), len(content_clusters), units
 
 
 def _status(support_units: int, contradict_units: int, minimum: int) -> str:
