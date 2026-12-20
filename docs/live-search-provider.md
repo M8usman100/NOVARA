@@ -10,7 +10,7 @@ Create a Brave Search API key with access to the LLM Context API, then set it in
 export BRAVE_API_KEY="your_key"
 ```
 
-Never commit the key or pass it in a command-line argument. The adapter reads `BRAVE_API_KEY` at request time. The default country is `ALL` (worldwide), language is `en`, Safe Search is `moderate`, and context threshold is `balanced`. Country can be set to a supported two-letter code. Each request is limited to 50 results/URLs and Brave's query limit of 600 characters and 75 words.
+Never commit the key or pass it in a command-line argument. The adapter reads `BRAVE_API_KEY` first, then falls back to `BRAVE_SEARCH_API_KEY`, at request time. The existing `search` command uses `BRAVE_SEARCH_API_KEY`; one key can be exported under both names if you use both commands. The default country is `ALL` (worldwide), language is `en`, Safe Search is `moderate`, and context threshold is `balanced`. Country can be set to a supported two-letter code. Each request is limited to 50 results/URLs and Brave's query limit of 600 characters and 75 words.
 
 ## Run one live search-and-select cycle
 
