@@ -51,10 +51,10 @@ class BraveLLMContextProvider:
         if api_key is not None and (not isinstance(api_key, str) or not api_key.strip()):
             raise ValueError("api_key must be a non-empty string when supplied.")
         if not isinstance(country, str) or not (
-            country == "ALL" or (len(country) == 2 and country.isalpha())
+            country.upper() == "ALL" or (len(country) == 2 and country.isascii() and country.isalpha())
         ):
             raise ValueError("country must be ALL or a two-letter country code.")
-        if not isinstance(search_lang, str) or not 2 <= len(search_lang) <= 8:
+        if not isinstance(search_lang, str) or not 2 <= len(search_lang) <= 8 or not search_lang.isascii() or not search_lang.replace("-", "").isalpha():
             raise ValueError("search_lang must be a language code of 2–8 characters.")
         if not isinstance(safesearch, str) or safesearch not in {"off", "moderate", "strict"}:
             raise ValueError("safesearch must be off, moderate, or strict.")
