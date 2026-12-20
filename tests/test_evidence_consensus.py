@@ -69,6 +69,24 @@ class EvidenceConsensusTests(unittest.TestCase):
         self.assertTrue(report.donor_support_concentrated)
         self.assertFalse(report.donor_transfer_eligible)
 
+    def test_multiple_distinct_articles_from_one_host_count_as_one_unit(self):
+        target_ids = [
+            self.add("target-q", "single.example", "Article A", "Unique target text A."),
+            self.add("target-q", "single.example", "Article B", "Unique target text B."),
+        ]
+        donor_ids = [
+            self.add(f"donor-{i}", f"donor{i}.example", f"Donor {i}", f"Donor evidence {i}.")
+            for i in range(2)
+        ]
+        assessment_id = self.assess(target_ids + donor_ids)
+        report = audit_assessment_consensus(self.store, assessment_id, "target-q")
+        self.assertEqual(report.target_support_records, 2)
+        self.assertEqual(report.target_support_hosts, 1)
+        self.assertEqual(report.target_support_content_clusters, 2)
+        self.assertEqual(report.target_support_units, 1)
+        self.assertEqual(report.target_status, "insufficient")
+        self.assertFalse(report.donor_transfer_eligible)
+
     def test_donor_only_consensus_cannot_replace_missing_target_evidence(self):
         donor_ids = [
             self.add(f"donor-{i}", f"donor{i}.example", f"Independent {i}", f"Distinct report {i}.")
