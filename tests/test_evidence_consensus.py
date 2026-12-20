@@ -99,6 +99,22 @@ class EvidenceConsensusTests(unittest.TestCase):
         self.assertEqual(report.target_status, "insufficient")
         self.assertFalse(report.donor_corroboration_eligible)
 
+    def test_source_units_require_non_reused_host_content_pairs(self):
+        target_ids = [
+            self.add("target-q", "host-a.example", "Shared", "Same syndicated text."),
+            self.add("target-q", "host-b.example", "Shared", "Same syndicated text."),
+            self.add("target-q", "host-c.example", "Unique C1", "Unique content C1."),
+            self.add("target-q", "host-c.example", "Unique C2", "Unique content C2."),
+        ]
+        assessment_id = self.assess(target_ids)
+        report = audit_assessment_consensus(
+            self.store, assessment_id, "target-q", min_target_sources=3,
+        )
+        self.assertEqual(report.target_support_hosts, 3)
+        self.assertEqual(report.target_support_content_clusters, 3)
+        self.assertEqual(report.target_support_units, 2)
+        self.assertEqual(report.target_status, "insufficient")
+
     def test_donor_only_consensus_cannot_replace_missing_target_evidence(self):
         donor_ids = [
             self.add(f"donor-{i}", f"donor{i}.example", f"Independent {i}", f"Distinct report {i}.")
