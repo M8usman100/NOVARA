@@ -24,7 +24,7 @@ python -m novara_research retrieve "causal discovery" --db data/evidence.sqlite3
 python -m novara_research select "causal discovery" --db data/evidence.sqlite3 --query-id QUERY_ID --learning-db data/learning.sqlite3
 ```
 
-Selection uses NOVARA's stochastic adaptive policy with a non-zero support floor. BM25 score is only the initial relevance prediction; the learned reward comes only from explicit user/evaluator feedback. The returned `selection_probability` is the exact action propensity for audit/off-policy analysis, not a probability that the source is true or relevant. The command returns a `decision_id` that must be supplied when feedback arrives.
+Selection accepts up to 1,000 unique candidate URLs per decision and uses NOVARA's stochastic adaptive policy with a non-zero support floor. BM25 score is only the initial relevance prediction; the learned reward comes only from explicit user/evaluator feedback. The returned `selection_probability` is the exact action propensity for audit/off-policy analysis, not a probability that the source is true or relevant. The command returns a `decision_id` that must be supplied when feedback arrives.
 
 ## Record relevance feedback
 

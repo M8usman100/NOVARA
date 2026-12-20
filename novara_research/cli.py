@@ -126,8 +126,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "select":
-            if not 1 <= args.limit <= 10000:
-                raise ValueError("limit must be between 1 and 10000.")
+            if not 1 <= args.limit <= 1000:
+                raise ValueError("select limit must be between 1 and 1000.")
             results = EvidenceRetriever(SQLiteEvidenceStore(args.db)).search(
                 args.query, limit=args.limit, query_id=args.query_id, source_id=args.source_id,
             )

@@ -80,6 +80,15 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual(report["count"], 1)
         self.assertEqual(report["mean_reward"], 0.9)
 
+
+    def test_select_limit_is_capped_to_candidate_snapshot_bound(self):
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            code = main(["select", "query", "--limit", "1001", "--db", self.db,
+                         "--learning-db", self.learning_db])
+        self.assertEqual(code, 2)
+        self.assertIn("select limit must be between 1 and 1000", errors.getvalue())
+
     def test_provider_failure_is_reported_without_traceback(self):
         errors = io.StringIO()
         with patch("novara_research.cli.BraveSearchProvider", side_effect=ValueError("missing API key")), contextlib.redirect_stderr(errors):
