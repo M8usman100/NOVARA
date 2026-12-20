@@ -15,6 +15,7 @@ QUERIES_SHA256 = "c29574b9cb8fdf043df8494f689de15f4604ac4b585eb34bda9b6a389aa6c4
 QRELS_SIZE = 5389
 ARCHIVE_MD5 = "5f7d1de60b170fc8027bb7898e2efca1"
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
+_DEFAULT_CHECKSUM = object()
 
 def _download_url(url: str, path: Path, *, expected_sha256: str | None = None,
                   expected_size: int | None = None, max_bytes: int = MAX_ARCHIVE_BYTES) -> Path:
@@ -104,7 +105,8 @@ def _member(zf: zipfile.ZipFile, suffix: str) -> str:
     if len(matches) != 1: raise ValueError(f"Expected exactly one archive member ending in {suffix!r}.")
     return matches[0]
 
-def load_archive(path: str | Path, split: str = "test", *, expected_md5: str | None = None):
+def load_archive(path: str | Path, split: str = "test", *, expected_md5=_DEFAULT_CHECKSUM):
+    if expected_md5 is _DEFAULT_CHECKSUM: expected_md5 = ARCHIVE_MD5
     path = Path(path)
     digest = hashlib.md5(path.read_bytes()).hexdigest()
     if expected_md5 is not None and digest != expected_md5:
@@ -141,7 +143,7 @@ def load_archive(path: str | Path, split: str = "test", *, expected_md5: str | N
     return corpus, queries, qrels, digest
 
 def run(archive: str | Path, split: str = "test", *,
-        expected_md5: str | None = None, source_metadata: dict | None = None) -> dict:
+        expected_md5=_DEFAULT_CHECKSUM, source_metadata: dict | None = None) -> dict:
     corpus, queries, qrels, digest = load_archive(archive, split, expected_md5=expected_md5)
     index = SearchIndex()
     for document in corpus: index.add_document(document)
