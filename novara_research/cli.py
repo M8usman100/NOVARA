@@ -7,7 +7,7 @@ import sqlite3
 import sys
 import uuid
 from novara_evidence import EvidenceAssessment, SQLiteEvidenceStore
-from novara_ingest import BraveSearchProvider, SearchRequest
+from novara_ingest import BraveLLMContextProvider, BraveSearchProvider, SearchRequest
 from novara_storage import SQLiteExperienceStore
 from .learning import SearchLearningAdapter
 from .off_policy import evaluate_logged_policy
@@ -39,6 +39,18 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--country", default="PK")
     search.add_argument("--language", default="en")
     search.add_argument("--query-id")
+
+    context_search = commands.add_parser("search-context", help="Search with Brave LLM Context and persist extracted evidence.")
+    context_search.add_argument("query")
+    context_search.add_argument("--db", default="novara-evidence.sqlite3")
+    context_search.add_argument("--limit", type=int, default=10, choices=range(1, 51))
+    context_search.add_argument("--country", default="ALL")
+    context_search.add_argument("--language", default="en")
+    context_search.add_argument("--safesearch", choices=("off", "moderate", "strict"), default="moderate")
+    context_search.add_argument("--context-threshold", choices=("disabled", "strict", "balanced", "lenient"), default="balanced")
+    context_search.add_argument("--max-tokens", type=int, default=8192)
+    context_search.add_argument("--timeout", type=float, default=15.0)
+    context_search.add_argument("--query-id")
 
     retrieve = commands.add_parser("retrieve", help="Rank previously stored evidence with BM25.")
     retrieve.add_argument("query")
@@ -114,6 +126,28 @@ def main(argv: list[str] | None = None) -> int:
             _emit({
                 "query_id": query_id, "provider_id": provider.provider_id,
                 "stored_count": len(evidence_ids),
+                "results": [{
+                    "evidence_id": item.record.evidence_id, "title": item.record.title,
+                    "source_uri": item.record.source_uri, "score": item.score,
+                } for item in results],
+            })
+            return 0
+
+        if args.command == "search-context":
+            store = SQLiteEvidenceStore(args.db)
+            query_id = args.query_id or str(uuid.uuid4())
+            provider = BraveLLMContextProvider(
+                country=args.country, search_lang=args.language,
+                safesearch=args.safesearch,
+                context_threshold_mode=args.context_threshold,
+                max_tokens=args.max_tokens, timeout=args.timeout,
+            )
+            workspace = EvidenceResearchWorkspace(provider, store)
+            evidence_ids = workspace.acquire(SearchRequest(query_id, args.query, args.limit))
+            results = workspace.search(args.query, limit=args.limit, query_id=query_id)
+            _emit({
+                "query_id": query_id, "provider_id": provider.provider_id,
+                "search_mode": "llm-context", "stored_count": len(evidence_ids),
                 "results": [{
                     "evidence_id": item.record.evidence_id, "title": item.record.title,
                     "source_uri": item.record.source_uri, "score": item.score,

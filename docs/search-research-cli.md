@@ -5,7 +5,7 @@ The CLI connects the live Brave Web Search adapter to persistent evidence storag
 ## Setup
 
 - Python 3.10+
-- Set a Brave Search API key in the process environment as `BRAVE_SEARCH_API_KEY`. Never commit the key or pass it as a command-line argument.
+- Set a Brave Search API key in the process environment as `BRAVE_SEARCH_API_KEY`. The `search-context` adapter also accepts `BRAVE_API_KEY`. Never commit the key or pass it as a command-line argument.
 - Install NOVARA from the repository root with `python -m pip install .`. Database parent directories are created automatically.
 
 ## Search and persist
@@ -16,6 +16,15 @@ python -m novara_research search "causal discovery" --db data/evidence.sqlite3 -
 ```
 
 The command prints JSON containing the query ID, provider identity, stored count, evidence IDs, source URLs, titles, and BM25 scores. Save the query ID to reproduce the provenance trail. The default evidence database is `novara-evidence.sqlite3`.
+
+
+## Agent-oriented context search
+
+```bash
+python -m novara_research search-context "causal discovery" --db data/evidence.sqlite3 --country ALL --limit 10
+```
+
+This command uses Brave LLM Context to store pre-extracted snippets for agent/RAG workflows. It supports up to 50 URLs per request and defaults to worldwide results, English, moderate Safe Search, and balanced context filtering. Use this when you want extracted page context rather than the shorter descriptions returned by the standard `search` command. Both commands persist evidence with the same provenance model.
 
 ## Retrieve and select
 
