@@ -66,7 +66,7 @@ class EvidenceIngestor:
         if not isinstance(response.hits, tuple): raise TypeError("response hits must be a tuple.")
         if len(response.hits) > request.limit: raise ValueError("provider returned more hits than requested.")
         self._timestamp(response.retrieved_at, "retrieved_at")
-        ids = []
+        records = []
         for hit in response.hits:
             if not isinstance(hit, SearchHit): raise TypeError("each result must be SearchHit.")
             uri = canonicalize_uri(hit.uri)
@@ -74,8 +74,8 @@ class EvidenceIngestor:
             if not isinstance(hit.text, str) or len(hit.text) > self.max_text_chars: raise ValueError("invalid or oversized text.")
             if not hit.title.strip() and not hit.text.strip(): raise ValueError("hit must contain title or text.")
             if hit.published_at is not None: self._timestamp(hit.published_at, "published_at")
-            ids.append(self.store.add_record(EvidenceRecord(query_id=request.query_id, source_id=provider_id, source_type="search-provider", source_uri=uri, retrieved_at=response.retrieved_at, published_at=hit.published_at, title=hit.title, text=hit.text, language=hit.language, raw_reference=hit.raw_reference, license=hit.license, usage_policy=hit.usage_policy)))
-        return ids
+            records.append(EvidenceRecord(query_id=request.query_id, source_id=provider_id, source_type="search-provider", source_uri=uri, retrieved_at=response.retrieved_at, published_at=hit.published_at, title=hit.title, text=hit.text, language=hit.language, raw_reference=hit.raw_reference, license=hit.license, usage_policy=hit.usage_policy))
+        return self.store.add_records(records)
 
     @staticmethod
     def _timestamp(value: str, name: str):
