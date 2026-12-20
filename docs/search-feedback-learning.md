@@ -8,4 +8,4 @@ Repeated feedback for the same normalized query and source URL updates the learn
 
 Feedback must come from an explicit user or evaluator; no reward is fabricated. BM25 score is only the initial prediction, never confidence. The system does not fetch result pages, execute evidence text, alter source code or automatically adopt new engine parameters.
 
-Run the interactive fixture demo with `python -m examples.search_learning`. For live search, use the `novara search` CLI and configure `BRAVE_SEARCH_API_KEY` outside source control.
+Run the interactive fixture demo with `python -m examples.search_learning`. Compare baselines with `novara off-policy`; add `--configuration-json '{"exploration":0.8,"peer_weight":0.25,"novelty_weight":0.1,"cost_weight":0.05,"temperature":0.1,"exploration_floor":0.1}'` to evaluate a configured policy. For live search, use the `novara search` CLI and configure `BRAVE_SEARCH_API_KEY` outside source control.
