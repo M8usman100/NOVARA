@@ -24,16 +24,17 @@ python -m novara_research retrieve "causal discovery" --db data/evidence.sqlite3
 python -m novara_research select "causal discovery" --db data/evidence.sqlite3 --query-id QUERY_ID --learning-db data/learning.sqlite3
 ```
 
-Selection uses NOVARA's persistent adaptive engine. BM25 score is only the initial relevance prediction; the learned reward comes only from explicit user/evaluator feedback. The command returns a `decision_id` that must be supplied when feedback arrives.
+Selection uses NOVARA's stochastic adaptive policy with a non-zero support floor. BM25 score is only the initial relevance prediction; the learned reward comes only from explicit user/evaluator feedback. The returned `selection_probability` is the exact action propensity for audit/off-policy analysis, not a probability that the source is true or relevant. The command returns a `decision_id` that must be supplied when feedback arrives.
 
 ## Record relevance feedback
 
 ```bash
+python -m novara_research pending --learning-db data/learning.sqlite3
 python -m novara_research feedback DECISION_ID 0.9 --learning-db data/learning.sqlite3
 python -m novara_research learning-report "causal discovery" "https://source.example/paper" --learning-db data/learning.sqlite3
 ```
 
-Rewards must be finite values from 0 to 1. Use the same normalized query text and exact canonical source URL when requesting a learning report. Pending decisions survive process restarts. Run one active learner process per learning database; concurrent adapter instances are not synchronized.
+Rewards must be finite values from 0 to 1. Use the same normalized query text and exact canonical source URL when requesting a learning report. Pending decisions survive process restarts and can be recovered with `pending`. Each pending record includes its propensity and pseudonymous query context. Run one active learner process per learning database; concurrent adapter instances are not synchronized.
 
 ## Review a claim
 
