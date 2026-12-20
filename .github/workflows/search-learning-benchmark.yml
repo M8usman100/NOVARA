@@ -1,0 +1,39 @@
+name: Search learning benchmark
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "novara_research/learning.py"
+      - "novara_storage.py"
+      - "benchmarks/search_learning.py"
+      - "tests/test_search_learning.py"
+      - "tests/test_search_learning_benchmark.py"
+      - ".github/workflows/search-learning-benchmark.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "novara_research/learning.py"
+      - "novara_storage.py"
+      - "benchmarks/search_learning.py"
+      - "tests/test_search_learning.py"
+      - "tests/test_search_learning_benchmark.py"
+      - ".github/workflows/search-learning-benchmark.yml"
+  workflow_dispatch:
+
+jobs:
+  feedback-learning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run seeded synthetic feedback benchmark
+        run: python -m benchmarks.search_learning --seeds 20 --horizon 200 --output /tmp/search-learning-results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: search-learning-benchmark
+          path: /tmp/search-learning-results.json
+          if-no-files-found: error
