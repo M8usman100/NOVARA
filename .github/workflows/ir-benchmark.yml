@@ -1,0 +1,24 @@
+name: Public IR evaluation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  scifact-bm25:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run pinned BEIR SciFact evaluation
+        run: python -m benchmarks.beir_scifact --output /tmp/scifact-bm25.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novara-beir-scifact-results
+          path: /tmp/scifact-bm25.json
+          if-no-files-found: error
