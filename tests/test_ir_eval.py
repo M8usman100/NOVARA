@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from benchmarks.ir_eval import evaluate, load_corpus, load_queries, load_qrels
-from novara_search import SearchIndex
+from novara_search import Document, SearchIndex
 
 
 class InformationRetrievalEvaluationTests(unittest.TestCase):
@@ -19,9 +19,9 @@ class InformationRetrievalEvaluationTests(unittest.TestCase):
 
     def test_metrics_match_hand_calculated_ranking(self):
         index = SearchIndex()
-        index.add_document(__import__("novara_search").Document("d1", "apple", "fruit"))
-        index.add_document(__import__("novara_search").Document("d2", "apple", "apple apple"))
-        index.add_document(__import__("novara_search").Document("d3", "banana", "fruit"))
+        index.add_document(Document("d1", "apple", "fruit"))
+        index.add_document(Document("d2", "apple", "apple apple"))
+        index.add_document(Document("d3", "banana", "fruit"))
         metrics = evaluate(
             index,
             {"q1": "apple"},
@@ -37,7 +37,7 @@ class InformationRetrievalEvaluationTests(unittest.TestCase):
 
     def test_qrels_for_missing_documents_remain_in_recall_denominator(self):
         index = SearchIndex()
-        index.add_document(__import__("novara_search").Document("d1", "apple", "fruit"))
+        index.add_document(Document("d1", "apple", "fruit"))
         metrics = evaluate(
             index,
             {"q1": "apple"},
