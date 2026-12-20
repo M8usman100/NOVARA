@@ -110,6 +110,9 @@ class BraveLLMContextProviderTests(unittest.TestCase):
         provider = BraveLLMContextProvider("key", transport=FakeTransport({"grounding": {"generic": [{"url": "file:///etc/passwd", "title": "bad", "snippets": ["text"]}]}}))
         with self.assertRaisesRegex(BraveLLMContextError, "non-HTTP"):
             provider.search(SearchRequest("q", "test"))
+        provider = BraveLLMContextProvider("key", transport=FakeTransport({"grounding": {"generic": [{"url": "https://user:pass@example.org/item", "title": "bad", "snippets": ["text"]}]}}))
+        with self.assertRaisesRegex(BraveLLMContextError, "non-HTTP"):
+            provider.search(SearchRequest("q", "test"))
         provider = BraveLLMContextProvider("key", transport=FakeTransport({"grounding": {"generic": [{"url": "https://example.org", "title": "bad", "snippets": [1]}]}}))
         with self.assertRaisesRegex(BraveLLMContextError, "snippets must be strings"):
             provider.search(SearchRequest("q", "test"))
@@ -122,6 +125,17 @@ class BraveLLMContextProviderTests(unittest.TestCase):
         provider = BraveLLMContextProvider("private-key")
         with patch("novara_ingest.brave_context.build_opener", return_value=RaisingOpener()):
             with self.assertRaisesRegex(BraveLLMContextError, "HTTP 429") as caught:
+                provider.search(SearchRequest("q", "test"))
+        self.assertNotIn("private-key", str(caught.exception))
+
+
+    def test_http_timeout_is_reported_without_credentials(self):
+        class TimeoutOpener:
+            def open(self, request, timeout):
+                raise TimeoutError("socket timed out")
+        provider = BraveLLMContextProvider("private-key")
+        with patch("novara_ingest.brave_context.build_opener", return_value=TimeoutOpener()):
+            with self.assertRaisesRegex(BraveLLMContextError, "timed out") as caught:
                 provider.search(SearchRequest("q", "test"))
         self.assertNotIn("private-key", str(caught.exception))
 
