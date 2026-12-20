@@ -176,7 +176,7 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(result["target_status"], "supports")
         self.assertEqual(result["donor_status"], "supports")
-        self.assertTrue(result["donor_transfer_eligible"])
+        self.assertTrue(result["donor_corroboration_eligible"])
 
     def test_provider_failure_is_reported_without_traceback(self):
         errors = io.StringIO()
