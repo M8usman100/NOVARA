@@ -1,7 +1,14 @@
 import hashlib, json, tempfile, unittest, zipfile
 from pathlib import Path
 from unittest.mock import patch
-from benchmarks.beir_scifact import load_archive, run
+from urllib.error import URLError
+from benchmarks.beir_scifact import _download, load_archive, run
+
+class FakeDownloadResponse:
+    def __init__(self, payload): self.payload = payload
+    def __enter__(self): return self
+    def __exit__(self, *args): return False
+    def read(self, size=-1): return self.payload[:size]
 
 class SciFactBenchmarkTests(unittest.TestCase):
     def make_archive(self, path):
@@ -17,6 +24,18 @@ class SciFactBenchmarkTests(unittest.TestCase):
             self.make_archive(path)
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 load_archive(path)
+
+    def test_download_retries_transient_network_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            source=Path(d)/"fixture.zip"; digest=self.make_archive(source)
+            target=Path(d)/"cache"/"scifact.zip"
+            import benchmarks.beir_scifact as module
+            with patch.object(module,"ARCHIVE_MD5",digest), \\
+                 patch("benchmarks.beir_scifact.urllib.request.urlopen",side_effect=[URLError("timeout"),FakeDownloadResponse(source.read_bytes())]) as call, \\
+                 patch("benchmarks.beir_scifact.time.sleep"):
+                self.assertEqual(_download(target),target)
+            self.assertEqual(call.call_count,2)
+            self.assertEqual(target.read_bytes(),source.read_bytes())
 
     def test_loader_and_metrics(self):
         with tempfile.TemporaryDirectory() as d:
