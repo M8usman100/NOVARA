@@ -13,7 +13,7 @@ The evaluator reports inverse-propensity scoring (IPS), self-normalized IPS (SNI
 python -m novara_research off-policy --learning-db data/learning.sqlite3
 ```
 
-A comparison passes only when there are at least 10 unique query contexts, ESS is at least 20, and the lower clustered 95% confidence bound for NOVARA's observed reward minus the target baseline's SNIPS estimate is positive. These thresholds can be changed explicitly on the command line. Passing is evidence for the logged task and context distribution, not permission for automatic adoption.
+A comparison passes only when there are at least 10 unique query contexts, ESS is at least 20, at least 90% of cluster-bootstrap replicates have target-policy support, and the lower clustered 95% confidence bound for NOVARA's observed reward minus the target baseline's SNIPS estimate is positive. These thresholds can be changed explicitly on the command line. Passing is evidence for the logged task and context distribution, not permission for automatic adoption.
 
 ## Assumptions and limits
 
