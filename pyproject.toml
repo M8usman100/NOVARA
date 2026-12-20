@@ -11,6 +11,9 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "NOVARA contributors" }]
 
+[project.scripts]
+novara = "novara_research.cli:main"
+
 [tool.setuptools]
 py-modules = ["novara", "novara_storage", "novara_monitor"]
 packages = ["novara_search", "novara_evidence", "novara_ingest", "novara_research", "novara_evolution"]

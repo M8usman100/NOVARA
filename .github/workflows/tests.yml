@@ -32,6 +32,7 @@ jobs:
       - run: python examples/basic.py
       - run: python examples/integration.py --db /tmp/novara-integration.sqlite3
       - run: python -m examples.search_research
+      - run: python -m novara_research --help
       - run: python -m benchmarks.runner --seeds 3 --horizon 100 --output-dir /tmp/novara-benchmark
       - name: Build wheel
         run: python -m pip wheel --no-deps --wheel-dir /tmp/novara-wheel .

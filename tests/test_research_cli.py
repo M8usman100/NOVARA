@@ -1,0 +1,83 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from novara_ingest import FixtureSearchProvider, SearchHit, SearchResponse
+from novara_research.cli import main
+
+class ResearchCliTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = str(Path(self.tmp.name) / "novara.sqlite3")
+        self.learning_db = str(Path(self.tmp.name) / "learning.sqlite3")
+
+    def run_cli(self, args):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(args)
+        return code, json.loads(output.getvalue()) if output.getvalue().strip() else None
+
+    def add_fixture_evidence(self):
+        response = SearchResponse("q-cli", "fixture-v1", "2026-12-20T10:00:00Z", (
+            SearchHit("https://example.org/a", "Causal paper", "causal discovery evidence"),
+            SearchHit("https://example.net/b", "Related report", "related causal research report"),
+        ))
+        provider = FixtureSearchProvider("fixture-v1", [response])
+        with patch("novara_research.cli.BraveSearchProvider", return_value=provider):
+            return self.run_cli(["search", "causal discovery", "--db", self.db, "--query-id", "q-cli"])
+
+    def test_search_persists_and_returns_provenance(self):
+        code, result = self.add_fixture_evidence()
+        self.assertEqual(code, 0)
+        self.assertEqual(result["stored_count"], 2)
+        self.assertEqual(result["results"][0]["source_uri"], "https://example.org/a")
+
+    def test_retrieve_lists_stored_results(self):
+        self.add_fixture_evidence()
+        code, result = self.run_cli(["retrieve", "causal discovery", "--db", self.db])
+        self.assertEqual(code, 0)
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["results"][0]["query_id"], "q-cli")
+
+    def test_claim_review_round_trip(self):
+        _, search = self.add_fixture_evidence()
+        evidence_id = search["results"][0]["evidence_id"]
+        code, saved = self.run_cli(["review", "Claim", "--db", self.db, "--method", "manual", "--status", "contradicted", "--supports", evidence_id])
+        self.assertEqual(code, 0)
+        code, loaded = self.run_cli(["show-review", saved["assessment_id"], "--db", self.db])
+        self.assertEqual(code, 0)
+        self.assertEqual(loaded["supporting_evidence_ids"], [evidence_id])
+
+    def test_select_feedback_and_report_persist_across_processes(self):
+        self.add_fixture_evidence()
+        code, selected = self.run_cli([
+            "select", "causal discovery", "--db", self.db,
+            "--learning-db", self.learning_db, "--query-id", "q-cli",
+        ])
+        self.assertEqual(code, 0)
+        code, feedback = self.run_cli([
+            "feedback", selected["decision_id"], "0.9", "--learning-db", self.learning_db,
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(feedback["reward"], 0.9)
+        code, report = self.run_cli([
+            "learning-report", "causal discovery", selected["source_uri"],
+            "--learning-db", self.learning_db,
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(report["count"], 1)
+        self.assertEqual(report["mean_reward"], 0.9)
+
+    def test_provider_failure_is_reported_without_traceback(self):
+        errors = io.StringIO()
+        with patch("novara_research.cli.BraveSearchProvider", side_effect=ValueError("missing API key")), contextlib.redirect_stderr(errors):
+            code = main(["search", "query", "--db", self.db])
+        self.assertEqual(code, 2)
+        self.assertIn("missing API key", errors.getvalue())
+
+if __name__ == "__main__":
+    unittest.main()
