@@ -1,7 +1,8 @@
 """Off-policy evaluation for logged search-source decisions.
 
-Estimates static BM25-top and uniform baselines from stochastic NOVARA logs.
-This is contextual-bandit evaluation, not a causal claim about long-term effects.
+Estimates static baselines and replayed NOVARA configurations from stochastic
+decision logs with sufficient per-decision policy state. This is one-step
+contextual-bandit evaluation, not a causal claim about long-term effects.
 """
 from __future__ import annotations
 
@@ -90,7 +91,7 @@ def _configuration_probability(
         count = state.get("count")
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError("candidate stats count must be a non-negative integer.")
-        mean = _finite_number(state.get("mean_reward"), "mean_reward")
+        _finite_number(state.get("mean_reward"), "mean_reward")
         bias = _finite_number(state.get("prediction_bias"), "prediction_bias")
         peer_lift = _finite_number(state.get("peer_lift"), "peer_lift")
         score = (
