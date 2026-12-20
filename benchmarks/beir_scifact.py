@@ -76,7 +76,7 @@ def _download(path: Path) -> tuple[Path, dict]:
     queries_gz = _download_url(QUERIES_URL, cache / f"queries-{CORPUS_REVISION}.jsonl.gz", expected_sha256=QUERIES_SHA256)
     qrels_tsv = _download_url(QRELS_URL, cache / f"test-{QRELS_REVISION}.tsv", expected_size=QRELS_SIZE, max_bytes=1_000_000)
     qrels_bytes = qrels_tsv.read_bytes()
-    if not qrels_bytes.startswith(b"query-id\tcorpus-id\tscore\n"):
+    if not qrels_bytes.lstrip(b"\xef\xbb\xbf").startswith(b"query-id\tcorpus-id\tscore"):
         raise ValueError("Pinned SciFact qrels file has an unexpected header.")
     corpus_bytes, queries_bytes = _read_gzip(corpus_gz), _read_gzip(queries_gz)
     path.parent.mkdir(parents=True, exist_ok=True)
