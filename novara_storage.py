@@ -7,11 +7,11 @@ import sqlite3
 import time
 import uuid
 from pathlib import Path
-from typing import Hashable
+from typing import Hashable, Iterable
 
-from novara import AdaptiveDecisionEngine, Decision
+from novara import AdaptiveDecisionEngine, Candidate, Decision
 
-_SCHEMA_VERSION = 4
+_SCHEMA_VERSION = 5
 _SQLITE_MAX_INTEGER = 2**63 - 1
 
 
@@ -140,6 +140,7 @@ class SQLiteExperienceStore:
                     selection_probability IS NULL OR
                     (selection_probability > 0 AND selection_probability <= 1)
                 ),
+                candidate_set_json TEXT,
                 selected_at REAL NOT NULL,
                 status TEXT NOT NULL DEFAULT 'pending'
                     CHECK (status IN ('pending', 'observed')),
@@ -212,7 +213,7 @@ class SQLiteExperienceStore:
                     self._create_decisions(connection)
                     self._create_pair_stats(connection)
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-            elif version in (1, 2, 3):
+            elif version in (1, 2, 3, 4):
                 with connection:
                     if version == 1:
                         self._create_decisions(connection)
@@ -225,6 +226,10 @@ class SQLiteExperienceStore:
                             CHECK (selection_probability IS NULL OR
                                    (selection_probability > 0 AND selection_probability <= 1))
                         """)
+                    if version in (2, 3, 4):
+                        connection.execute(
+                            "ALTER TABLE decisions ADD COLUMN candidate_set_json TEXT"
+                        )
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
             tables = {row[0] for row in connection.execute(
@@ -245,7 +250,7 @@ class SQLiteExperienceStore:
                     "predicted_reward", "created_at"}.issubset(observation_columns):
                 raise RuntimeError("Database observations table has an incompatible schema.")
             if not {"decision_id", "context_json", "action_json", "predicted_reward",
-                    "selection_probability", "selected_at", "status", "reward", "observation_id"}.issubset(decision_columns):
+                    "selection_probability", "candidate_set_json", "selected_at", "status", "reward", "observation_id"}.issubset(decision_columns):
                 raise RuntimeError("Database decisions table has an incompatible schema.")
             if not {"context_json", "action_json", "count", "mean", "m2",
                     "prediction_error_sum", "prediction_count"}.issubset(stats_columns):
@@ -327,8 +332,9 @@ class SQLiteExperienceStore:
         *,
         predicted_reward: float | None = None,
         selection_probability: float | None = None,
+        candidate_set: Iterable[Candidate] | None = None,
     ) -> str:
-        """Persist a selection, its original prediction, and optional exact propensity."""
+        """Persist a selection, its propensity, and the exact candidate snapshot."""
         if not isinstance(decision, Decision):
             raise TypeError("decision must be a NOVARA Decision.")
         context_json = _encode_key(context, "context")
@@ -341,6 +347,43 @@ class SQLiteExperienceStore:
             )
             if not 0.0 < selection_probability <= 1.0:
                 raise ValueError("selection_probability must be greater than 0 and at most 1.")
+
+        candidate_set_json = None
+        if candidate_set is not None:
+            if isinstance(candidate_set, (str, bytes)):
+                raise TypeError("candidate_set must be an iterable of Candidate objects.")
+            candidates = list(candidate_set)
+            if not candidates or len(candidates) > 1000:
+                raise ValueError("candidate_set must contain between 1 and 1000 candidates.")
+            seen_actions = set()
+            selected_action_found = False
+            snapshot = []
+            for candidate in candidates:
+                if not isinstance(candidate, Candidate):
+                    raise TypeError("candidate_set must contain Candidate objects.")
+                candidate_action_json = _encode_key(candidate.action, "candidate action")
+                if candidate_action_json in seen_actions:
+                    raise ValueError("candidate_set actions must be unique.")
+                seen_actions.add(candidate_action_json)
+                candidate_prediction = AdaptiveDecisionEngine._number(
+                    candidate.predicted_reward, "candidate predicted_reward"
+                )
+                candidate_cost = AdaptiveDecisionEngine._number(candidate.cost, "candidate cost")
+                if candidate_cost < 0:
+                    raise ValueError("candidate cost must be non-negative.")
+                snapshot.append({
+                    "action_json": candidate_action_json,
+                    "predicted_reward": candidate_prediction,
+                    "cost": candidate_cost,
+                })
+                if candidate_action_json == action_json:
+                    selected_action_found = True
+            if not selected_action_found:
+                raise ValueError("candidate_set must include the selected action.")
+            candidate_set_json = json.dumps(
+                snapshot, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            )
+
         decision_id = str(uuid.uuid4())
         connection = self._connect()
         try:
@@ -348,10 +391,10 @@ class SQLiteExperienceStore:
                 connection.execute("""
                     INSERT INTO decisions
                         (decision_id, context_json, action_json, predicted_reward,
-                         selection_probability, selected_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                         selection_probability, candidate_set_json, selected_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, (decision_id, context_json, action_json, prediction,
-                      selection_probability, time.time()))
+                      selection_probability, candidate_set_json, time.time()))
         finally:
             connection.close()
         return decision_id
@@ -397,6 +440,39 @@ class SQLiteExperienceStore:
         finally:
             connection.close()
 
+    @staticmethod
+    def _decode_candidate_set(candidate_set_json: str | None) -> list[dict[str, object]] | None:
+        if candidate_set_json is None:
+            return None
+        try:
+            payload = json.loads(candidate_set_json)
+            if not isinstance(payload, list) or not 1 <= len(payload) <= 1000:
+                raise ValueError
+            result = []
+            seen_actions = set()
+            for item in payload:
+                if not isinstance(item, dict):
+                    raise ValueError
+                action = _decode_key(item["action_json"])
+                action_json = _encode_key(action, "candidate action")
+                if action_json in seen_actions:
+                    raise ValueError
+                seen_actions.add(action_json)
+                prediction = AdaptiveDecisionEngine._number(
+                    item["predicted_reward"], "candidate predicted_reward"
+                )
+                cost = AdaptiveDecisionEngine._number(item["cost"], "candidate cost")
+                if cost < 0:
+                    raise ValueError
+                result.append({
+                    "action": action,
+                    "predicted_reward": prediction,
+                    "cost": cost,
+                })
+            return result
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Stored candidate-set snapshot is invalid.") from exc
+
     def pending_decisions(self, *, limit: int = 100) -> list[dict[str, object]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
             raise ValueError("limit must be a positive integer.")
@@ -404,7 +480,7 @@ class SQLiteExperienceStore:
         try:
             rows = connection.execute("""
                 SELECT decision_id, context_json, action_json, predicted_reward,
-                       selection_probability, selected_at
+                       selection_probability, candidate_set_json, selected_at
                 FROM decisions WHERE status = 'pending'
                 ORDER BY selected_at, decision_id LIMIT ?
             """, (limit,)).fetchall()
@@ -416,8 +492,46 @@ class SQLiteExperienceStore:
             "action": _decode_key(action_json),
             "predicted_reward": predicted_reward,
             "selection_probability": selection_probability,
+            "candidate_set": self._decode_candidate_set(candidate_set_json),
             "selected_at": selected_at,
-        } for decision_id, context_json, action_json, predicted_reward, selection_probability, selected_at in rows]
+        } for decision_id, context_json, action_json, predicted_reward,
+              selection_probability, candidate_set_json, selected_at in rows]
+
+    def decision_history(
+        self, *, limit: int = 10_000, offset: int = 0
+    ) -> list[dict[str, object]]:
+        """Return decisions with outcomes, propensities and candidate snapshots."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100_000:
+            raise ValueError("limit must be between 1 and 100000.")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("offset must be a non-negative integer.")
+        connection = self._connect()
+        try:
+            rows = connection.execute("""
+                SELECT d.decision_id, d.context_json, d.action_json, d.predicted_reward,
+                       d.selection_probability, d.candidate_set_json, d.selected_at,
+                       d.status, d.reward, o.created_at
+                FROM decisions AS d
+                LEFT JOIN observations AS o ON o.id = d.observation_id
+                ORDER BY d.selected_at, d.decision_id
+                LIMIT ? OFFSET ?
+            """, (limit, offset)).fetchall()
+        finally:
+            connection.close()
+        return [{
+            "decision_id": decision_id,
+            "context": _decode_key(context_json),
+            "action": _decode_key(action_json),
+            "predicted_reward": predicted_reward,
+            "selection_probability": selection_probability,
+            "candidate_set": self._decode_candidate_set(candidate_set_json),
+            "selected_at": selected_at,
+            "status": status,
+            "reward": reward,
+            "observed_at": observed_at,
+        } for (decision_id, context_json, action_json, predicted_reward,
+               selection_probability, candidate_set_json, selected_at,
+               status, reward, observed_at) in rows]
 
     def count(self) -> int:
         connection = self._connect()

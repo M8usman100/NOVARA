@@ -113,6 +113,7 @@ class SearchLearningAdapter:
             decision,
             predicted_reward=predicted,
             selection_probability=selected.probability,
+            candidate_set=candidates,
         )
         self._pending[decision_id] = (
             context, decision.action, predicted, selected.probability,

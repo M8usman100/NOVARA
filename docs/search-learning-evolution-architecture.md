@@ -21,7 +21,7 @@ The CLI supports live search, BM25 retrieval, adaptive source selection, delayed
 
 Important remaining gaps:
 - The Brave adapter has mocked CI coverage but has not yet completed a live API smoke test using a user-controlled `BRAVE_SEARCH_API_KEY`.
-- The feedback learner currently learns for repeated normalized-query/source-URL pairs. It does not yet record randomized selection propensities, so its logs are not sufficient for unbiased counterfactual/off-policy evaluation.
+- The feedback learner samples with a non-zero support floor and persists exact selection propensities plus the full candidate-set snapshot. A separately validated off-policy evaluator, holdout protocol and real-feedback evaluation are still required before using these logs for evolution.
 - Parameter evolution has been evaluated on synthetic bandit scenarios, not on a real search-feedback holdout set.
 - A real-world pilot requires a named target application, explicit reward definition, data permissions, rate/cost limits and rollback criteria.
 

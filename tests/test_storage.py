@@ -251,7 +251,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(migrated.pending_decisions(), [])
 
 
-    def test_schema_v4_keeps_running_stats_in_sync_with_event_log(self):
+    def test_schema_v5_keeps_running_stats_in_sync_with_event_log(self):
         self.store.append("ctx", "a", 0.8, predicted_reward=0.5)
         self.store.append("ctx", "a", 0.6, predicted_reward=0.7)
         connection = sqlite3.connect(self.path)
@@ -265,7 +265,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
                   '{"type":"str","value":"a"}')).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 4)
+        self.assertEqual(version, 5)
         self.assertEqual(row[0], 2)
         self.assertAlmostEqual(row[1], 0.7)
         self.assertAlmostEqual(row[2], 0.02)
@@ -319,7 +319,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             ).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 4)
+        self.assertEqual(version, 5)
         self.assertEqual(stats[0], 2)
         self.assertAlmostEqual(stats[1], 0.7)
         self.assertAlmostEqual(stats[2], 0.02)
@@ -330,7 +330,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         )
 
 
-    def test_schema_v3_migration_adds_nullable_selection_probability(self):
+    def test_schema_v3_migration_adds_propensity_and_candidate_snapshot(self):
         legacy_path = Path(self.temp_dir.name) / "legacy-v3.sqlite3"
         connection = sqlite3.connect(legacy_path)
         try:
@@ -379,8 +379,101 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
         finally:
             connection.close()
-        self.assertEqual(version, 4)
+        self.assertEqual(version, 5)
         self.assertIn("selection_probability", columns)
+        self.assertIn("candidate_set_json", columns)
+
+    def test_record_decision_persists_candidate_snapshot_and_history(self):
+        engine = AdaptiveDecisionEngine(
+            exploration=0.0, peer_weight=0.0, novelty_weight=0.0, cost_weight=0.0
+        )
+        candidates = [Candidate("a", 0.6), Candidate("b", 0.4)]
+        decision = engine.choose("ctx", candidates)
+        decision_id = self.store.record_decision(
+            "ctx", decision, predicted_reward=0.6,
+            selection_probability=0.7, candidate_set=candidates,
+        )
+        pending = self.store.pending_decisions()[0]
+        self.assertEqual(pending["decision_id"], decision_id)
+        self.assertEqual(pending["candidate_set"], [
+            {"action": "a", "predicted_reward": 0.6, "cost": 0.0},
+            {"action": "b", "predicted_reward": 0.4, "cost": 0.0},
+        ])
+        self.store.record_feedback(decision_id, 0.9)
+        history = self.store.decision_history()
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["status"], "observed")
+        self.assertEqual(history[0]["reward"], 0.9)
+        self.assertEqual(history[0]["selection_probability"], 0.7)
+        self.assertEqual(history[0]["candidate_set"], pending["candidate_set"])
+        self.assertIsNotNone(history[0]["observed_at"])
+
+    def test_record_decision_rejects_invalid_candidate_snapshots(self):
+        decision = self._decision("ctx", "a")
+        for candidates in (
+            [Candidate("b", 0.5)],
+            [Candidate("a", 0.5), Candidate("a", 0.4)],
+            [Candidate("a", float("nan"))],
+            [Candidate("a", 0.5, cost=-1.0)],
+        ):
+            with self.subTest(candidates=candidates), self.assertRaises((TypeError, ValueError)):
+                self.store.record_decision("ctx", decision, candidate_set=candidates)
+
+    def test_schema_v4_migration_adds_candidate_snapshot_column(self):
+        legacy_path = Path(self.temp_dir.name) / "legacy-v4.sqlite3"
+        connection = sqlite3.connect(legacy_path)
+        try:
+            connection.executescript("""
+                CREATE TABLE observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    reward REAL NOT NULL, predicted_reward REAL, created_at REAL NOT NULL
+                );
+                CREATE TABLE decisions (
+                    decision_id TEXT PRIMARY KEY,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    predicted_reward REAL NOT NULL,
+                    selection_probability REAL CHECK (
+                        selection_probability IS NULL OR
+                        (selection_probability > 0 AND selection_probability <= 1)
+                    ),
+                    selected_at REAL NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'observed')),
+                    reward REAL, observation_id INTEGER UNIQUE,
+                    FOREIGN KEY (observation_id) REFERENCES observations(id)
+                );
+                CREATE INDEX decisions_status_selected ON decisions(status, selected_at);
+                CREATE TABLE pair_stats (
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    count INTEGER NOT NULL CHECK (count > 0), mean REAL NOT NULL,
+                    m2 REAL NOT NULL, prediction_error_sum REAL NOT NULL,
+                    prediction_count INTEGER NOT NULL CHECK (prediction_count >= 0),
+                    PRIMARY KEY (context_json, action_json)
+                );
+                INSERT INTO decisions
+                    (decision_id, context_json, action_json, predicted_reward,
+                     selection_probability, selected_at)
+                VALUES ('pending-v4', '{"type":"str","value":"ctx"}',
+                        '{"type":"str","value":"source"}', 0.4, 0.25, 1.0);
+                PRAGMA user_version = 4;
+            """)
+            connection.commit()
+        finally:
+            connection.close()
+        migrated = SQLiteExperienceStore(legacy_path)
+        pending = migrated.pending_decisions()
+        self.assertEqual(pending[0]["decision_id"], "pending-v4")
+        self.assertEqual(pending[0]["selection_probability"], 0.25)
+        self.assertIsNone(pending[0]["candidate_set"])
+        connection = sqlite3.connect(legacy_path)
+        try:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
+        finally:
+            connection.close()
+        self.assertEqual(version, 5)
+        self.assertIn("candidate_set_json", columns)
 
     def test_prediction_error_sum_overflow_does_not_write(self):
         self.store.append("ctx", "a", 1e308, predicted_reward=0.0)
