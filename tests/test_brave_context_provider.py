@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
@@ -112,6 +113,17 @@ class BraveLLMContextProviderTests(unittest.TestCase):
         provider = BraveLLMContextProvider("key", transport=FakeTransport({"grounding": {"generic": [{"url": "https://example.org", "title": "bad", "snippets": [1]}]}}))
         with self.assertRaisesRegex(BraveLLMContextError, "snippets must be strings"):
             provider.search(SearchRequest("q", "test"))
+
+
+    def test_http_rate_limit_is_reported_without_leaking_api_key(self):
+        class RaisingOpener:
+            def open(self, request, timeout):
+                raise HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
+        provider = BraveLLMContextProvider("private-key")
+        with patch("novara_ingest.brave_context.build_opener", return_value=RaisingOpener()):
+            with self.assertRaisesRegex(BraveLLMContextError, "HTTP 429") as caught:
+                provider.search(SearchRequest("q", "test"))
+        self.assertNotIn("private-key", str(caught.exception))
 
     def test_empty_grounding_is_a_valid_empty_search(self):
         provider = BraveLLMContextProvider("key", transport=FakeTransport({"grounding": {"generic": []}}))
