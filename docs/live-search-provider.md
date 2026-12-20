@@ -12,24 +12,19 @@ export BRAVE_SEARCH_API_KEY="your_key"
 
 Never commit the key or pass it in a command-line argument. The LLM Context adapter reads `BRAVE_API_KEY` first, then falls back to `BRAVE_SEARCH_API_KEY`, at request time. The default country is `ALL` (worldwide), language is `en`, Safe Search is `moderate`, and context threshold is `balanced`. Country can be set to a supported two-letter code. Each request is limited to 50 results/URLs and Brave's query limit of 600 characters and 75 words.
 
-## Run one live search-and-select cycle
+## Run a live search and selection cycle
 
 ```bash
-python -m novara_research search-context "causal discovery methods" --limit 10 --country ALL
+python -m novara_research search-context "causal discovery methods" --limit 10 --country ALL --query-id pilot-001
+python -m novara_research select "causal discovery methods" --db novara-evidence.sqlite3 --learning-db novara-learning.sqlite3 --query-id pilot-001
 ```
 
-The command:
-
-1. Requests LLM context from Brave.
-2. Validates and stores each URL/title/snippet with provider and query provenance.
-3. Retrieves the new evidence with NOVARA's BM25 index.
-4. Uses the adaptive policy to select one source and persists its exact propensity and candidate snapshot.
-5. Prints the decision ID and candidate list for audit.
+The first command requests LLM context from Brave and validates/stores each URL, title and snippet with provider/query provenance. The second command ranks the new evidence with BM25, selects one source using the adaptive policy, and persists the decision ID, exact selection propensity and candidate snapshot. Keep the query ID and decision ID for audit.
 
 Rate the selected source after reviewing it:
 
 ```bash
-python -m novara_research feedback DECISION_ID 1.0
+python -m novara_research feedback DECISION_ID 1.0 --learning-db novara-learning.sqlite3
 ```
 
 Use a consistent immediate relevance scale: `1.0` directly answers the query, `0.5` is partially relevant, and `0.0` is irrelevant. Relevance is not truth; verify claims and retain contradictory evidence separately.
