@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import random
 from dataclasses import dataclass
 import hashlib
 import math
 from typing import Iterable
 
-from novara import AdaptiveDecisionEngine, Candidate, Decision
+from novara import AdaptiveDecisionEngine, AdaptivePolicy, Candidate, Decision
 from novara_storage import SQLiteExperienceStore
 from .retrieval import EvidenceSearchResult
 
@@ -18,6 +19,7 @@ class SearchLearningDecision:
     result: EvidenceSearchResult
     decision: Decision
     predicted_relevance: float
+    selection_probability: float
 
 
 def _query_context(query: str) -> str:
@@ -42,17 +44,28 @@ class SearchLearningAdapter:
         engine: AdaptiveDecisionEngine | None = None,
         *,
         pending_limit: int = 100_000,
+        exploration_floor: float = 0.1,
+        temperature: float = 0.1,
     ) -> None:
         if isinstance(pending_limit, bool) or not isinstance(pending_limit, int) or pending_limit < 1:
             raise ValueError("pending_limit must be a positive integer.")
         self.store = experience_store
+        self.exploration_floor = exploration_floor
+        self.temperature = temperature
         self.engine = self.store.load_engine(engine=engine or AdaptiveDecisionEngine())
-        self._pending: dict[str, tuple[str, str, float]] = {}
+        self.policy = AdaptivePolicy(
+            self.engine,
+            exploration_floor=self.exploration_floor,
+            temperature=self.temperature,
+        )
+        self._pending: dict[str, tuple[str, str, float, float | None]] = {}
         for item in self.store.pending_decisions(limit=pending_limit):
             self._pending[str(item["decision_id"])] = (
                 str(item["context"]),
                 str(item["action"]),
                 float(item["predicted_reward"]),
+                (float(item["selection_probability"])
+                 if item.get("selection_probability") is not None else None),
             )
 
     @property
@@ -63,6 +76,8 @@ class SearchLearningAdapter:
         self,
         query: str,
         results: Iterable[EvidenceSearchResult],
+        *,
+        rng: random.Random | None = None,
     ) -> SearchLearningDecision:
         context = _query_context(query)
         by_uri: dict[str, EvidenceSearchResult] = {}
@@ -88,19 +103,24 @@ class SearchLearningAdapter:
             Candidate(action=uri, predicted_reward=predictions[uri])
             for uri in by_uri
         ]
-        decision = self.engine.choose(context, candidates)
+        selected = self.policy.sample(context, candidates, rng=rng)
+        decision = selected.decision
         predicted = predictions[decision.action]
         decision_id = self.store.record_decision(
             context,
             decision,
             predicted_reward=predicted,
+            selection_probability=selected.probability,
         )
-        self._pending[decision_id] = (context, decision.action, predicted)
+        self._pending[decision_id] = (
+            context, decision.action, predicted, selected.probability,
+        )
         return SearchLearningDecision(
             decision_id=decision_id,
             result=by_uri[decision.action],
             decision=decision,
             predicted_relevance=predicted,
+            selection_probability=selected.probability,
         )
 
     def record_feedback(self, decision_id: str, reward: float) -> int:
@@ -112,7 +132,7 @@ class SearchLearningAdapter:
         pending = self._pending.get(decision_id)
         if pending is None:
             raise KeyError(f"Unknown or already completed decision_id: {decision_id}")
-        context, action, predicted = pending
+        context, action, predicted, _selection_probability = pending
 
         # Apply to a clone first. If the persistent write fails, in-memory state
         # remains unchanged and the same feedback can be retried safely.
@@ -125,6 +145,11 @@ class SearchLearningAdapter:
         )
         observation_id = self.store.record_feedback(decision_id, reward)
         self.engine = updated_engine
+        self.policy = AdaptivePolicy(
+            updated_engine,
+            exploration_floor=self.exploration_floor,
+            temperature=self.temperature,
+        )
         del self._pending[decision_id]
         return observation_id
 
