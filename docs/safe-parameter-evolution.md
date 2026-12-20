@@ -8,3 +8,11 @@ Run a small deterministic experiment with `python -m benchmarks.evolution --seed
 
 The evaluator reuses the repository's synthetic bandit scenarios. It does not learn from external search evidence yet, does not evaluate BM25 retrieval, and does not establish causal effects or real-world readiness.
 
+
+## Measured proposal (2026-12-20)
+
+The full CI experiment used 20 seeds per split and a 500-step horizon. Development selection chose peer_weight=0.5 (baseline 0.25); the other three weights remained at baseline. Aggregate mean regret improvement across six held-out scenarios was 0.443, but the seed-clustered Student-t 95% CI was [-2.545, 3.432]. The aggregate lower bound was not positive.
+
+The candidate also failed per-scenario non-inferiority. Abrupt-shift mean improvement was -9.793 (95% CI [-26.677, 7.092]) and rotating-best mean improvement was -18.900 (95% CI [-29.677, -8.123]); both breached the allowed degradation bound on the lower confidence limit. Gains on the 20-arm and both Beta-reward scenarios did not compensate for these regressions.
+
+**Result: not promotion-eligible.** The baseline remains unchanged. The experiment's safety gate correctly blocks a candidate that looks slightly better on average but has substantial scenario-specific regressions and no statistically supported aggregate improvement.
