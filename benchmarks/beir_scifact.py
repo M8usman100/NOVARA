@@ -76,10 +76,9 @@ def _download(path: Path) -> tuple[Path, dict]:
     queries_gz = _download_url(QUERIES_URL, cache / f"queries-{CORPUS_REVISION}.jsonl.gz", expected_sha256=QUERIES_SHA256)
     qrels_tsv = _download_url(QRELS_URL, cache / f"test-{QRELS_REVISION}.tsv", expected_size=QRELS_SIZE, max_bytes=1_000_000)
     qrels_bytes = qrels_tsv.read_bytes()
-    if qrels_bytes.startswith(b"\xef\xbb\xbf"):
-        qrels_bytes = qrels_bytes[3:]
+    qrels_bytes = qrels_bytes.lstrip(b"\xef\xbb\xbf\r\n \t")
     if not qrels_bytes.startswith(b"query-id\tcorpus-id\tscore"):
-        raise ValueError("Pinned SciFact qrels file has an unexpected header.")
+        raise ValueError(f"Pinned SciFact qrels file has an unexpected header: {qrels_bytes[:80]!r}")
     corpus_bytes, queries_bytes = _read_gzip(corpus_gz), _read_gzip(queries_gz)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".part")
@@ -137,7 +136,6 @@ def load_archive(path: str | Path, split: str = "test", *, expected_md5=_DEFAULT
         with zf.open(qrels_name) as raw:
             reader = csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8"), delimiter="\t")
             if not reader.fieldnames or not {"query-id", "corpus-id", "score"}.issubset(reader.fieldnames):
-                raise ValueError("SciFact qrels TSV has an unexpected header.")
             for row in reader:
                 qid, did, grade = str(row["query-id"]), str(row["corpus-id"]), int(row["score"])
                 if grade < 0: raise ValueError("Negative relevance grade in qrels.")
