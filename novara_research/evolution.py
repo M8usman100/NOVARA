@@ -156,13 +156,13 @@ def run_search_policy_evolution(
 
     # Validate the baseline and all complete rows before candidate ranking.
     evaluate_logged_policy(
-        development, baseline.to_dict(), bootstrap_samples=100, seed=seed,
+        development, baseline.to_dict(), bootstrap_samples=None, seed=seed,
         min_contexts=min_contexts_per_split, min_effective_sample_size=0.0,
     )
     ranking: list[dict[str, Any]] = []
     for config in candidate_configurations(baseline):
         estimate = evaluate_logged_policy(
-            development, config.to_dict(), bootstrap_samples=100, seed=seed,
+            development, config.to_dict(), bootstrap_samples=None, seed=seed,
             min_contexts=min_contexts_per_split,
             min_effective_sample_size=0.0,
         )
