@@ -456,6 +456,31 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertIn("candidate_set_json", columns)
         self.assertIn("policy_state_json", columns)
 
+    def test_decision_history_can_select_latest_window_chronologically(self):
+        decision_ids = []
+        for index in range(3):
+            decision_id = self.store.record_decision(
+                f"ctx-{index}", self._decision(f"ctx-{index}", f"action-{index}"),
+            )
+            self.store.record_feedback(decision_id, 0.5)
+            decision_ids.append(decision_id)
+        connection = sqlite3.connect(self.path)
+        try:
+            for index, decision_id in enumerate(decision_ids, start=1):
+                connection.execute(
+                    "UPDATE decisions SET selected_at = ? WHERE decision_id = ?",
+                    (float(index), decision_id),
+                )
+            connection.commit()
+        finally:
+            connection.close()
+
+        latest = self.store.decision_history(limit=2, newest_first=True)
+        self.assertEqual([row["selected_at"] for row in latest], [2.0, 3.0])
+        self.assertEqual([row["decision_id"] for row in latest], decision_ids[1:])
+        oldest = self.store.decision_history(limit=2)
+        self.assertEqual([row["selected_at"] for row in oldest], [1.0, 2.0])
+
     def test_record_decision_persists_candidate_snapshot_and_history(self):
         engine = AdaptiveDecisionEngine(
             exploration=0.0, peer_weight=0.0, novelty_weight=0.0, cost_weight=0.0
