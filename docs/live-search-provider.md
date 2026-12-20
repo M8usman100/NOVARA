@@ -1,6 +1,6 @@
 # Live search ingestion and feedback pilot
 
-NOVARA's live provider uses Brave's LLM Context endpoint, which returns pre-extracted page snippets for AI-agent and RAG workflows. It does not fetch arbitrary result URLs itself. The provider is dependency-free (Python standard library), has a fixed API host, rejects redirects, caps responses, and keeps the API key server-side.
+NOVARA already includes a Brave Web Search command named `search`. For agent-oriented, pre-extracted page context, use the additional `search-context` command backed by Brave's LLM Context endpoint, which returns pre-extracted page snippets for AI-agent and RAG workflows. It does not fetch arbitrary result URLs itself. The provider is dependency-free (Python standard library), has a fixed API host, rejects redirects, caps responses, and keeps the API key server-side.
 
 ## Configure
 
@@ -15,7 +15,7 @@ Never commit the key or pass it in a command-line argument. The adapter reads `B
 ## Run one live search-and-select cycle
 
 ```bash
-python -m novara_research search-live "causal discovery methods" --limit 10 --country ALL
+python -m novara_research search-context "causal discovery methods" --limit 10 --country ALL
 ```
 
 The command:
