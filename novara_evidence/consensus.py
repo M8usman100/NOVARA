@@ -36,7 +36,7 @@ class EvidenceConsensusReport:
     donor_support_units: int
     donor_contradict_units: int
     donor_support_concentrated: bool
-    donor_transfer_eligible: bool
+    donor_corroboration_eligible: bool
     reasons: tuple[str, ...]
 
 
@@ -169,6 +169,6 @@ def audit_assessment_consensus(
         donor_support_units=ds_units,
         donor_contradict_units=dc_units,
         donor_support_concentrated=concentrated,
-        donor_transfer_eligible=eligible,
+        donor_corroboration_eligible=eligible,
         reasons=tuple(reasons),
     )
