@@ -12,6 +12,7 @@ QUERIES_URL = f"https://huggingface.co/datasets/BeIR/scifact/resolve/{CORPUS_REV
 QRELS_URL = f"https://huggingface.co/datasets/BeIR/scifact-qrels/resolve/{QRELS_REVISION}/test.tsv"
 CORPUS_SHA256 = "2f4a2a264485e5b5b95ae9cd5534817447757423991a4767d6da811539c0853e"
 QUERIES_SHA256 = "c29574b9cb8fdf043df8494f689de15f4604ac4b585eb34bda9b6a389aa6c4d3"
+QRELS_SHA256 = "0864bb985e0ca2367ba217977e72004d549054b2b06666ed9d4825ac7c21284c"
 QRELS_SIZE = 5389
 ARCHIVE_MD5 = "5f7d1de60b170fc8027bb7898e2efca1"
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
@@ -74,7 +75,7 @@ def _download(path: Path) -> tuple[Path, dict]:
     cache = path.parent
     corpus_gz = _download_url(CORPUS_URL, cache / f"corpus-{CORPUS_REVISION}.jsonl.gz", expected_sha256=CORPUS_SHA256)
     queries_gz = _download_url(QUERIES_URL, cache / f"queries-{CORPUS_REVISION}.jsonl.gz", expected_sha256=QUERIES_SHA256)
-    qrels_tsv = _download_url(QRELS_URL, cache / f"test-{QRELS_REVISION}.tsv", expected_size=QRELS_SIZE, max_bytes=1_000_000)
+    qrels_tsv = _download_url(QRELS_URL, cache / f"test-{QRELS_REVISION}.tsv", expected_sha256=QRELS_SHA256, expected_size=QRELS_SIZE, max_bytes=1_000_000)
     qrels_bytes = qrels_tsv.read_bytes()
     qrels_bytes = qrels_bytes.lstrip(b"\xef\xbb\xbf\r\n \t")
     if not qrels_bytes.startswith(b"query-id\tcorpus-id\tscore"):
@@ -97,7 +98,7 @@ def _download(path: Path) -> tuple[Path, dict]:
         "qrels_revision": QRELS_REVISION,
         "corpus_sha256": CORPUS_SHA256,
         "queries_sha256": QUERIES_SHA256,
-        "qrels_sha256": hashlib.sha256(qrels_bytes).hexdigest(),
+        "qrels_sha256": QRELS_SHA256,
         "qrels_size_bytes": QRELS_SIZE,
     }
     return path, provenance
