@@ -26,8 +26,11 @@ class SearchIngestionTests(unittest.TestCase):
         p = FixtureSearchProvider("fixture-v1", [SearchResponse("q1", "fixture-v1", self.response.retrieved_at, hits)])
         with self.assertRaises(ValueError): EvidenceIngestor(p, self.store).ingest(self.request)
     def test_query_lineage_mismatch(self):
-        p = FixtureSearchProvider("fixture-v1", [SearchResponse("q1", "fixture-v1", self.response.retrieved_at, ())])
-        with self.assertRaises(ValueError): EvidenceIngestor(p, self.store).ingest(SearchRequest("other", "x"))
+        class MismatchedProvider:
+            provider_id = "fixture-v1"
+            def search(inner, request):
+                return SearchResponse("wrong-query", "fixture-v1", self.response.retrieved_at, ())
+        with self.assertRaises(ValueError): EvidenceIngestor(MismatchedProvider(), self.store).ingest(self.request)
     def test_unsafe_uri(self):
         hit = SearchHit("file:///etc/passwd", "title", "text")
         p = FixtureSearchProvider("fixture-v1", [SearchResponse("q1", "fixture-v1", self.response.retrieved_at, (hit,))])
