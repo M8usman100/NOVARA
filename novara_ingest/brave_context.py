@@ -108,9 +108,9 @@ class BraveLLMContextProvider:
             raise ValueError("Brave LLM Context supports at most 50 results per request.")
         if len(request.query) > 600 or len(request.query.split()) > 75:
             raise ValueError("Brave queries are limited to 600 characters and 75 words.")
-        api_key = self._api_key or os.environ.get("BRAVE_API_KEY")
+        api_key = self._api_key or os.environ.get("BRAVE_API_KEY") or os.environ.get("BRAVE_SEARCH_API_KEY")
         if not isinstance(api_key, str) or not api_key.strip():
-            raise BraveLLMContextError("Set BRAVE_API_KEY or pass api_key to use live Brave search.")
+            raise BraveLLMContextError("Set BRAVE_API_KEY or BRAVE_SEARCH_API_KEY, or pass api_key to use live Brave search.")
 
         params = {
             "q": request.query,
