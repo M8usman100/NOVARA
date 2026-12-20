@@ -5,10 +5,14 @@ from urllib.error import URLError
 from benchmarks.beir_scifact import _download, load_archive, run
 
 class FakeDownloadResponse:
-    def __init__(self, payload): self.payload = payload
+    def __init__(self, payload): self.payload, self.position = payload, 0
     def __enter__(self): return self
     def __exit__(self, *args): return False
-    def read(self, size=-1): return self.payload[:size]
+    def read(self, size=-1):
+        if size < 0: size = len(self.payload)
+        chunk = self.payload[self.position:self.position + size]
+        self.position += len(chunk)
+        return chunk
 
 class SciFactBenchmarkTests(unittest.TestCase):
     def make_archive(self, path):
