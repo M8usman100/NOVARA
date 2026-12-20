@@ -205,11 +205,11 @@ def evaluate_logged_policy(
         "behavior_minus_snips": None,
     }
     contexts = list(grouped)
+    bootstrap_ips: list[float] = []
+    bootstrap_snips: list[float] = []
+    bootstrap_deltas: list[float] = []
     if len(contexts) >= 2:
         rng = random.Random(seed)
-        bootstrap_ips: list[float] = []
-        bootstrap_snips: list[float] = []
-        bootstrap_deltas: list[float] = []
         for _ in range(bootstrap_samples):
             sampled_contexts = [rng.choice(contexts) for _ in contexts]
             sampled_rows = [
