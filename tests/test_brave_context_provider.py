@@ -61,6 +61,14 @@ class BraveLLMContextProviderTests(unittest.TestCase):
             provider.search(SearchRequest("q", "test"))
         self.assertEqual(transport.calls[0][1]["X-Subscription-Token"], "env-secret")
 
+
+    def test_reads_shared_search_api_key_environment_variable(self):
+        transport = FakeTransport(_payload())
+        provider = BraveLLMContextProvider(transport=transport)
+        with patch.dict(os.environ, {"BRAVE_SEARCH_API_KEY": "shared-secret"}, clear=True):
+            provider.search(SearchRequest("q", "test"))
+        self.assertEqual(transport.calls[0][1]["X-Subscription-Token"], "shared-secret")
+
     def test_missing_api_key_is_rejected_before_transport(self):
         transport = FakeTransport(_payload())
         provider = BraveLLMContextProvider(transport=transport)
