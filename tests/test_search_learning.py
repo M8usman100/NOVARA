@@ -57,6 +57,11 @@ class SearchLearningTests(unittest.TestCase):
         self.assertEqual(history[0]["reward"], 1.0)
         self.assertAlmostEqual(history[0]["selection_probability"], chosen.selection_probability)
         self.assertEqual(len(history[0]["candidate_set"]), 2)
+        self.assertEqual(history[0]["policy_state"]["schema_version"], 1)
+        self.assertEqual(
+            {item["action"] for item in history[0]["policy_state"]["candidate_stats"]},
+            {item["action"] for item in history[0]["candidate_set"]},
+        )
 
         recovered = SearchLearningAdapter(self.experience_store)
         self.assertEqual(recovered.report("causal discovery", chosen.result.record.source_uri)["count"], 1)
