@@ -7,7 +7,7 @@ import json
 import unicodedata
 from urllib.parse import urlsplit
 
-from .store import EvidenceAssessment, EvidenceRecord, SQLiteEvidenceStore
+from .store import EvidenceRecord, SQLiteEvidenceStore
 
 
 @dataclass(frozen=True)
