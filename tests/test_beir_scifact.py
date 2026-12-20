@@ -2,7 +2,7 @@ import hashlib, json, tempfile, unittest, zipfile
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
-from benchmarks.beir_scifact import _download, load_archive, run
+from benchmarks.beir_scifact import ARCHIVE_MD5, _download_url, load_archive, run
 
 class FakeDownloadResponse:
     def __init__(self, payload): self.payload, self.position = payload, 0
@@ -31,13 +31,18 @@ class SciFactBenchmarkTests(unittest.TestCase):
 
     def test_download_retries_transient_network_failure(self):
         with tempfile.TemporaryDirectory() as d:
-            source=Path(d)/"fixture.zip"; digest=self.make_archive(source)
-            target=Path(d)/"cache"/"scifact.zip"
+            source=Path(d)/"fixture.zip"
+            self.make_archive(source)
+            data=source.read_bytes()
+            digest=hashlib.sha256(data).hexdigest()
+            target=Path(d)/"cache"/"fixture.zip"
             import benchmarks.beir_scifact as module
-            with patch.object(module,"ARCHIVE_MD5",digest), patch("benchmarks.beir_scifact.urllib.request.urlopen",side_effect=[URLError("timeout"),FakeDownloadResponse(source.read_bytes())]) as call, patch("benchmarks.beir_scifact.time.sleep"):
-                self.assertEqual(_download(target),target)
+            with patch("benchmarks.beir_scifact.urllib.request.urlopen",
+                       side_effect=[URLError("timeout"),FakeDownloadResponse(data)]) as call, \
+                 patch("benchmarks.beir_scifact.time.sleep"):
+                self.assertEqual(_download_url("https://example.org/fixture.zip",target,expected_sha256=digest),target)
             self.assertEqual(call.call_count,2)
-            self.assertEqual(target.read_bytes(),source.read_bytes())
+            self.assertEqual(target.read_bytes(),data)
 
     def test_loader_and_metrics(self):
         with tempfile.TemporaryDirectory() as d:
@@ -45,9 +50,9 @@ class SciFactBenchmarkTests(unittest.TestCase):
             digest=self.make_archive(path)
             import benchmarks.beir_scifact as module
             with patch.object(module, "ARCHIVE_MD5", digest):
-                corpus, queries, qrels, got=load_archive(path)
+                corpus, queries, qrels, got=load_archive(path, expected_md5=digest)
                 self.assertEqual((len(corpus), len(queries), got), (2, 1, digest))
-                result=run(path)
+                result=run(path, expected_md5=digest)
                 self.assertEqual(result["evaluated_queries"], 1)
                 self.assertEqual(result["nDCG@10"], 1.0)
                 self.assertEqual(result["MRR@10"], 1.0)
