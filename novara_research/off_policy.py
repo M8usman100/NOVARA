@@ -388,3 +388,181 @@ def evaluate_logged_policy(
         comparison_passed=comparison_passed,
         eligibility_reasons=tuple(reasons),
     )
+
+
+@dataclass(frozen=True)
+class PairedPolicyComparison:
+    """Paired context-bootstrap comparison of two configured target policies."""
+
+    candidate_snips: float
+    baseline_snips: float
+    candidate_minus_baseline: float
+    confidence_interval: tuple[float, float] | None
+    candidate_effective_sample_size: float
+    baseline_effective_sample_size: float
+    candidate_support_rate: float
+    baseline_support_rate: float
+    valid_decisions: int
+    unique_contexts: int
+    bootstrap_valid_replicates: int
+    promotion_eligible: bool
+    eligibility_reasons: tuple[str, ...]
+
+
+def compare_logged_configurations(
+    history: Iterable[Mapping[str, Any]],
+    candidate_configuration: Mapping[str, Any],
+    baseline_configuration: Mapping[str, Any],
+    *,
+    bootstrap_samples: int = 1000,
+    seed: int = 0,
+    min_contexts: int = 10,
+    min_effective_sample_size: float = 20.0,
+) -> PairedPolicyComparison:
+    """Compare two replayable configurations with paired context bootstrap.
+
+    Both policies are evaluated on the same logged decisions. The reported
+    difference is candidate SNIPS minus baseline SNIPS; positive values favour
+    the candidate. This is a one-step contextual-bandit estimate, not a
+    long-term causal effect. No weight clipping is used for promotion.
+    """
+    candidate = _validate_configuration(candidate_configuration)
+    baseline = _validate_configuration(baseline_configuration)
+    if isinstance(bootstrap_samples, bool) or not isinstance(bootstrap_samples, int) or bootstrap_samples < 100:
+        raise ValueError("bootstrap_samples must be an integer >= 100.")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise TypeError("seed must be an integer.")
+    if isinstance(min_contexts, bool) or not isinstance(min_contexts, int) or min_contexts < 2:
+        raise ValueError("min_contexts must be an integer >= 2.")
+    min_effective_sample_size = _finite_number(
+        min_effective_sample_size, "min_effective_sample_size"
+    )
+    if min_effective_sample_size < 0.0:
+        raise ValueError("min_effective_sample_size must be non-negative.")
+
+    rows = list(history)
+    # Reuse the full validator for each policy before calculating paired weights.
+    candidate_estimate = evaluate_logged_policy(
+        rows, candidate, bootstrap_samples=bootstrap_samples, seed=seed,
+        min_contexts=min_contexts,
+        min_effective_sample_size=min_effective_sample_size,
+    )
+    baseline_estimate = evaluate_logged_policy(
+        rows, baseline, bootstrap_samples=bootstrap_samples, seed=seed,
+        min_contexts=min_contexts,
+        min_effective_sample_size=min_effective_sample_size,
+    )
+
+    grouped: dict[str, list[tuple[float, float, float]]] = defaultdict(list)
+    candidate_weights: list[float] = []
+    baseline_weights: list[float] = []
+    for row in rows:
+        if row.get("status") != "observed" or row.get("reward") is None:
+            continue
+        if (row.get("candidate_set") is None
+                or row.get("selection_probability") is None
+                or not isinstance(row.get("policy_state"), Mapping)):
+            continue
+        candidates = [{
+            "action": item["action"],
+            "predicted_reward": float(item["predicted_reward"]),
+            "cost": float(item.get("cost", 0.0)),
+        } for item in row["candidate_set"]]
+        action = row["action"]
+        reward = float(row["reward"])
+        behavior_probability = float(row["selection_probability"])
+        candidate_probability = _configuration_probability(
+            action, candidates, row["policy_state"], candidate,
+        )
+        baseline_probability = _configuration_probability(
+            action, candidates, row["policy_state"], baseline,
+        )
+        candidate_weight = candidate_probability / behavior_probability
+        baseline_weight = baseline_probability / behavior_probability
+        candidate_weights.append(candidate_weight)
+        baseline_weights.append(baseline_weight)
+        grouped[row["context"]].append((
+            candidate_weight, baseline_weight, reward,
+        ))
+
+    def snips(weights: list[float], rewards: list[float]) -> float:
+        denominator = math.fsum(weights)
+        if denominator <= 0.0:
+            raise ValueError("target policy has no logged support.")
+        return math.fsum(w * reward for w, reward in zip(weights, rewards)) / denominator
+
+    rewards = [
+        float(row["reward"]) for row in rows
+        if row.get("status") == "observed" and row.get("reward") is not None
+        and row.get("candidate_set") is not None
+        and row.get("selection_probability") is not None
+        and isinstance(row.get("policy_state"), Mapping)
+    ]
+    candidate_snips = snips(candidate_weights, rewards)
+    baseline_snips = snips(baseline_weights, rewards)
+    difference = candidate_snips - baseline_snips
+
+    def ess(weights: list[float]) -> float:
+        total = math.fsum(weights)
+        squares = math.fsum(weight * weight for weight in weights)
+        return total * total / squares if squares > 0.0 else 0.0
+
+    candidate_ess = ess(candidate_weights)
+    baseline_ess = ess(baseline_weights)
+    valid = len(rewards)
+    contexts = list(grouped)
+    bootstrap_differences: list[float] = []
+    if len(contexts) >= 2:
+        rng = random.Random(seed)
+        for _ in range(bootstrap_samples):
+            sampled_contexts = [rng.choice(contexts) for _ in contexts]
+            candidate_sample_weights: list[float] = []
+            baseline_sample_weights: list[float] = []
+            sample_rewards: list[float] = []
+            for context in sampled_contexts:
+                for wc, wb, reward in grouped[context]:
+                    candidate_sample_weights.append(wc)
+                    baseline_sample_weights.append(wb)
+                    sample_rewards.append(reward)
+            try:
+                bootstrap_differences.append(
+                    snips(candidate_sample_weights, sample_rewards)
+                    - snips(baseline_sample_weights, sample_rewards)
+                )
+            except ValueError:
+                continue
+
+    interval = (
+        (_percentile(bootstrap_differences, 0.025),
+         _percentile(bootstrap_differences, 0.975))
+        if bootstrap_differences else None
+    )
+    candidate_support = sum(weight > 0.0 for weight in candidate_weights) / valid
+    baseline_support = sum(weight > 0.0 for weight in baseline_weights) / valid
+    reasons: list[str] = []
+    if len(contexts) < min_contexts:
+        reasons.append(f"need at least {min_contexts} unique query contexts")
+    if candidate_ess < min_effective_sample_size:
+        reasons.append("candidate effective sample size is below the required minimum")
+    if baseline_ess < min_effective_sample_size:
+        reasons.append("baseline effective sample size is below the required minimum")
+    if candidate_support < 1.0 or baseline_support < 1.0:
+        reasons.append("one or both target policies lack full logged-action support")
+    if interval is None or interval[0] <= 0.0:
+        reasons.append("candidate improvement lower 95% bound is not strictly positive")
+    eligible = not reasons
+    return PairedPolicyComparison(
+        candidate_snips=candidate_snips,
+        baseline_snips=baseline_snips,
+        candidate_minus_baseline=difference,
+        confidence_interval=interval,
+        candidate_effective_sample_size=candidate_ess,
+        baseline_effective_sample_size=baseline_ess,
+        candidate_support_rate=candidate_support,
+        baseline_support_rate=baseline_support,
+        valid_decisions=valid,
+        unique_contexts=len(contexts),
+        bootstrap_valid_replicates=len(bootstrap_differences),
+        promotion_eligible=eligible,
+        eligibility_reasons=tuple(reasons),
+    )
