@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from novara_ingest import FixtureSearchProvider, SearchHit, SearchResponse
+from novara_evidence import EvidenceAssessment, EvidenceRecord, SQLiteEvidenceStore
 from novara import AdaptiveDecisionEngine, AdaptivePolicy, Candidate
 from novara_storage import SQLiteExperienceStore
 from novara_research.cli import main
@@ -143,6 +144,39 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual(result["decision_count"], 12)
         self.assertEqual(result["estimates"]["bm25_top"]["valid_decisions"], 12)
         self.assertEqual(result["estimates"]["uniform"]["unique_contexts"], 12)
+
+    def test_consensus_cli_reports_target_and_donor_evidence_separately(self):
+        store = SQLiteEvidenceStore(self.db)
+        target_ids = [
+            store.add_record(EvidenceRecord(
+                query_id="target-q", source_id="fixture", source_type="web",
+                source_uri=f"https://target-{i}.example/item",
+                retrieved_at="2026-12-20T10:00:00Z",
+                title=f"Target {i}", text=f"Target evidence {i}",
+            ))
+            for i in range(2)
+        ]
+        donor_ids = [
+            store.add_record(EvidenceRecord(
+                query_id=f"donor-q-{i}", source_id="fixture", source_type="web",
+                source_uri=f"https://donor-{i}.example/item",
+                retrieved_at="2026-12-20T10:00:00Z",
+                title=f"Donor {i}", text=f"Donor evidence {i}",
+            ))
+            for i in range(2)
+        ]
+        assessment_id = store.add_assessment(EvidenceAssessment(
+            claim="Target claim", assessment_method="manual", status="unverified",
+            supporting_evidence_ids=tuple(target_ids + donor_ids),
+        ))
+        code, result = self.run_cli([
+            "consensus", assessment_id, "--target-query-id", "target-q",
+            "--db", self.db,
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(result["target_status"], "supports")
+        self.assertEqual(result["donor_status"], "supports")
+        self.assertTrue(result["donor_corroboration_eligible"])
 
     def test_provider_failure_is_reported_without_traceback(self):
         errors = io.StringIO()
