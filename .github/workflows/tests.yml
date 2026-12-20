@@ -28,6 +28,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m unittest discover -s tests -v
+      - run: python -m benchmarks.evolution --seeds 2 --horizon 50 --output /tmp/novara-evolution.json
       - run: python examples/basic.py
       - run: python examples/integration.py --db /tmp/novara-integration.sqlite3
       - run: python -m benchmarks.runner --seeds 3 --horizon 100 --output-dir /tmp/novara-benchmark
@@ -38,4 +39,4 @@ jobs:
       - name: Verify installed package outside the source tree
         run: |
           cd /tmp
-          PYTHONPATH=/tmp/novara-installed python -c "from novara import AdaptiveDecisionEngine, Candidate; from novara_monitor import NOVARAMonitor; from novara_storage import SQLiteExperienceStore; from novara_search import Document, SearchIndex; from novara_evidence import EvidenceRecord, SQLiteEvidenceStore; from novara_ingest import EvidenceIngestor, FixtureSearchProvider, SearchHit, SearchRequest, SearchResponse; from novara_research import EvidenceRetriever, EvidenceSearchResult; e = AdaptiveDecisionEngine(); d = e.choose('smoke', [Candidate('a', 0.5)]); assert d.action == 'a'; index = SearchIndex(); index.add_document(Document('doc', 'NOVARA', 'search smoke')); assert index.search('search')[0].document.id == 'doc'; assert all((EvidenceIngestor, FixtureSearchProvider, SearchHit, SearchRequest, SearchResponse)); assert all((EvidenceRetriever, EvidenceSearchResult)); print('installed wheel imports and engine/search/evidence/ingestion/retrieval smoke tests passed')"
+          PYTHONPATH=/tmp/novara-installed python -c "from novara import AdaptiveDecisionEngine, Candidate; from novara_monitor import NOVARAMonitor; from novara_storage import SQLiteExperienceStore; from novara_search import Document, SearchIndex; from novara_evidence import EvidenceRecord, SQLiteEvidenceStore; from novara_ingest import EvidenceIngestor, FixtureSearchProvider, SearchHit, SearchRequest, SearchResponse; from novara_research import EvidenceRetriever, EvidenceSearchResult; from novara_evolution import EngineConfig; e = AdaptiveDecisionEngine(); d = e.choose('smoke', [Candidate('a', 0.5)]); assert d.action == 'a'; index = SearchIndex(); index.add_document(Document('doc', 'NOVARA', 'search smoke')); assert index.search('search')[0].document.id == 'doc'; assert all((EvidenceIngestor, FixtureSearchProvider, SearchHit, SearchRequest, SearchResponse)); assert all((EvidenceRetriever, EvidenceSearchResult, EngineConfig)); print('installed wheel imports and engine/search/evidence/ingestion/retrieval/evolution smoke tests passed')"

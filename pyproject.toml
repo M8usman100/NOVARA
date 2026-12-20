@@ -13,4 +13,4 @@ authors = [{ name = "NOVARA contributors" }]
 
 [tool.setuptools]
 py-modules = ["novara", "novara_storage", "novara_monitor"]
-packages = ["novara_search", "novara_evidence", "novara_ingest", "novara_research"]
+packages = ["novara_search", "novara_evidence", "novara_ingest", "novara_research", "novara_evolution"]
