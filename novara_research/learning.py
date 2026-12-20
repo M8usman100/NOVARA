@@ -1,0 +1,132 @@
+"""Feedback-driven evidence selection using NOVARA's persistent adaptive engine."""
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import dataclass
+import hashlib
+import math
+from typing import Iterable
+
+from novara import AdaptiveDecisionEngine, Candidate, Decision
+from novara_storage import SQLiteExperienceStore
+from .retrieval import EvidenceSearchResult
+
+
+@dataclass(frozen=True)
+class SearchLearningDecision:
+    decision_id: str
+    result: EvidenceSearchResult
+    decision: Decision
+    predicted_relevance: float
+
+
+def _query_context(query: str) -> str:
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("query must be a non-empty string.")
+    normalized = " ".join(query.casefold().split())
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return f"search-query:{digest}"
+
+
+class SearchLearningAdapter:
+    """Learn from explicit 0–1 relevance feedback on retrieved evidence.
+
+    The query context is stored as a SHA-256 digest, not raw query text. Actions
+    are canonical source URLs so repeated URLs can accumulate feedback across
+    repeated searches. Use one active adapter instance per experience database.
+    """
+
+    def __init__(
+        self,
+        experience_store: SQLiteExperienceStore,
+        engine: AdaptiveDecisionEngine | None = None,
+        *,
+        pending_limit: int = 100_000,
+    ) -> None:
+        if isinstance(pending_limit, bool) or not isinstance(pending_limit, int) or pending_limit < 1:
+            raise ValueError("pending_limit must be a positive integer.")
+        self.store = experience_store
+        self.engine = self.store.load_engine(engine=engine or AdaptiveDecisionEngine())
+        self._pending: dict[str, tuple[str, str, float]] = {}
+        for item in self.store.pending_decisions(limit=pending_limit):
+            self._pending[str(item["decision_id"])] = (
+                str(item["context"]),
+                str(item["action"]),
+                float(item["predicted_reward"]),
+            )
+
+    @property
+    def pending_feedback_count(self) -> int:
+        return len(self._pending)
+
+    def choose_evidence(
+        self,
+        query: str,
+        results: Iterable[EvidenceSearchResult],
+    ) -> SearchLearningDecision:
+        context = _query_context(query)
+        by_uri: dict[str, EvidenceSearchResult] = {}
+        for result in results:
+            if not isinstance(result, EvidenceSearchResult):
+                raise TypeError("results must contain EvidenceSearchResult objects.")
+            uri = result.record.source_uri
+            score = result.score
+            if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or score < 0:
+                raise ValueError("BM25 scores must be finite and non-negative.")
+            current = by_uri.get(uri)
+            if current is None or score > current.score:
+                by_uri[uri] = result
+        if not by_uri:
+            raise ValueError("at least one search result is required.")
+
+        max_score = max(result.score for result in by_uri.values())
+        predictions = {
+            uri: (result.score / max_score if max_score > 0 else 0.0)
+            for uri, result in by_uri.items()
+        }
+        candidates = [
+            Candidate(action=uri, predicted_reward=predictions[uri])
+            for uri in by_uri
+        ]
+        decision = self.engine.choose(context, candidates)
+        predicted = predictions[decision.action]
+        decision_id = self.store.record_decision(
+            context,
+            decision,
+            predicted_reward=predicted,
+        )
+        self._pending[decision_id] = (context, decision.action, predicted)
+        return SearchLearningDecision(
+            decision_id=decision_id,
+            result=by_uri[decision.action],
+            decision=decision,
+            predicted_relevance=predicted,
+        )
+
+    def record_feedback(self, decision_id: str, reward: float) -> int:
+        if isinstance(reward, bool) or not isinstance(reward, (int, float)):
+            raise TypeError("reward must be a number between 0 and 1.")
+        reward = float(reward)
+        if not math.isfinite(reward) or not 0.0 <= reward <= 1.0:
+            raise ValueError("reward must be finite and between 0 and 1.")
+        pending = self._pending.get(decision_id)
+        if pending is None:
+            raise KeyError(f"Unknown or already completed decision_id: {decision_id}")
+        context, action, predicted = pending
+
+        # Apply to a clone first. If the persistent write fails, in-memory state
+        # remains unchanged and the same feedback can be retried safely.
+        updated_engine = deepcopy(self.engine)
+        updated_engine.observe(
+            context,
+            action,
+            reward,
+            predicted_reward=predicted,
+        )
+        observation_id = self.store.record_feedback(decision_id, reward)
+        self.engine = updated_engine
+        del self._pending[decision_id]
+        return observation_id
+
+    def report(self, query: str, source_uri: str) -> dict[str, float | int]:
+        return self.engine.report(_query_context(query), source_uri)
