@@ -132,3 +132,21 @@ for the API and storage limitations. This adapter does not make the core engine 
 ## End-to-end application integration
 
 See [integration example](examples/integration.py) and [integration lifecycle and failure boundaries](docs/integration.md) for a runnable flow connecting selection, SQLite decision IDs, external execution, delayed feedback, monitoring, and restart recovery. The example uses a deterministic stand-in executor; replace it with real application execution and measured outcomes before a pilot.
+
+
+## Search, evidence and feedback learning
+
+NOVARA also includes a provider-backed search and evidence workflow. It stores provenance-aware results, retrieves them with BM25, lets an adaptive policy select one source, and learns only from explicit relevance feedback.
+
+```bash
+python -m pip install .
+export BRAVE_SEARCH_API_KEY="your-key"
+
+novara search "causal discovery" --db data/evidence.sqlite3 --country PK --limit 10
+novara retrieve "causal discovery" --db data/evidence.sqlite3 --limit 10
+novara select "causal discovery" --db data/evidence.sqlite3 --learning-db data/learning.sqlite3
+novara feedback DECISION_ID 1.0 --learning-db data/learning.sqlite3
+novara learning-report "causal discovery" "https://source.example/paper" --learning-db data/learning.sqlite3
+```
+
+SQLite database parent directories are created automatically. The Brave key is read from the environment and must never be committed or passed as a command-line argument. Search snippets remain untrusted evidence; NOVARA does not crawl result pages, automatically verify claims, or self-modify its source code. See [search and research CLI documentation](docs/search-research-cli.md).

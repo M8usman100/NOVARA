@@ -190,9 +190,12 @@ class SQLiteEvidenceStore:
             raise TypeError("timeout must be a positive finite number.")
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a positive finite number.")
-        self.path = str(path)
-        if self.path == ":memory:":
-            raise ValueError("Use a file-backed database; :memory: is unsupported across per-operation connections.")
+        raw_path = str(path).strip()
+        if not raw_path or raw_path == ":memory:":
+            raise ValueError("Use a non-empty file-backed database path.")
+        database_path = Path(raw_path).expanduser()
+        database_path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = str(database_path)
         self.timeout = float(timeout)
         self._initialize()
 

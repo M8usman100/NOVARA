@@ -6,7 +6,7 @@ The CLI connects the live Brave Web Search adapter to persistent evidence storag
 
 - Python 3.10+
 - Set a Brave Search API key in the process environment as `BRAVE_SEARCH_API_KEY`. Never commit the key or pass it as a command-line argument.
-- Install NOVARA from the repository root with `python -m pip install .`.
+- Install NOVARA from the repository root with `python -m pip install .`. Database parent directories are created automatically.
 
 ## Search and persist
 
