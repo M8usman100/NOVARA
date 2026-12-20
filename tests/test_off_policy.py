@@ -32,6 +32,9 @@ class OffPolicyEvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result.ips, 1.0)
         self.assertAlmostEqual(result.snips, 1.0)
         self.assertAlmostEqual(result.effective_sample_size, 1.0)
+        self.assertEqual(result.positive_weight_decisions, 1)
+        self.assertAlmostEqual(result.target_support_rate, 0.5)
+        self.assertLess(result.bootstrap_valid_fraction, 0.9)
         self.assertAlmostEqual(result.behavior_reward_mean, 0.5)
         self.assertAlmostEqual(result.behavior_minus_snips, -0.5)
         self.assertFalse(result.comparison_passed)
@@ -45,6 +48,8 @@ class OffPolicyEvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result.ips, 0.5)
         self.assertAlmostEqual(result.snips, 0.5)
         self.assertAlmostEqual(result.effective_sample_size, 2.0)
+        self.assertEqual(result.positive_weight_decisions, 2)
+        self.assertEqual(result.bootstrap_valid_fraction, 1.0)
 
     def test_importance_weight_clipping_is_reported(self):
         result = evaluate_logged_policy(
@@ -72,6 +77,8 @@ class OffPolicyEvaluationTests(unittest.TestCase):
         self.assertEqual(result.skipped_incomplete, 1)
         self.assertEqual(result.unique_contexts, 1)
         self.assertIsNone(result.confidence_intervals["ips"])
+        self.assertEqual(result.bootstrap_valid_replicates, 0)
+        self.assertEqual(result.bootstrap_valid_fraction, 0.0)
 
     def test_selected_action_must_exist_in_snapshot(self):
         row = _row("q", "https://missing.example/item", 1.0)
