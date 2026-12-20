@@ -169,7 +169,7 @@ def evaluate_logged_policy(
     target_policy: str | Mapping[str, Any],
     *,
     max_weight: float | None = None,
-    bootstrap_samples: int = 1000,
+    bootstrap_samples: int | None = 1000,
     seed: int = 0,
     min_contexts: int = 10,
     min_effective_sample_size: float = 20.0,
@@ -191,7 +191,9 @@ def evaluate_logged_policy(
         max_weight = _finite_number(max_weight, "max_weight")
         if max_weight <= 0.0:
             raise ValueError("max_weight must be greater than zero.")
-    if isinstance(bootstrap_samples, bool) or not isinstance(bootstrap_samples, int) or bootstrap_samples < 100:
+    if bootstrap_samples is None:
+        bootstrap_samples = 0
+    elif isinstance(bootstrap_samples, bool) or not isinstance(bootstrap_samples, int) or bootstrap_samples < 100:
         raise ValueError("bootstrap_samples must be an integer >= 100.")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise TypeError("seed must be an integer.")
@@ -306,7 +308,7 @@ def evaluate_logged_policy(
     bootstrap_ips: list[float] = []
     bootstrap_snips: list[float] = []
     bootstrap_deltas: list[float] = []
-    if len(contexts) >= 2:
+    if len(contexts) >= 2 and bootstrap_samples:
         rng = random.Random(seed)
         for _ in range(bootstrap_samples):
             sampled_contexts = [rng.choice(contexts) for _ in contexts]
@@ -342,7 +344,9 @@ def evaluate_logged_policy(
             )
 
     bootstrap_valid_replicates = len(bootstrap_snips)
-    bootstrap_valid_fraction = bootstrap_valid_replicates / bootstrap_samples
+    bootstrap_valid_fraction = (
+        bootstrap_valid_replicates / bootstrap_samples if bootstrap_samples else 0.0
+    )
     positive_weight_decisions = sum(weight > 0.0 for weight in used_weights)
     target_support_rate = positive_weight_decisions / valid
 
@@ -442,13 +446,13 @@ def compare_logged_configurations(
 
     rows = list(history)
     # Reuse the full validator for each policy before calculating paired weights.
-    candidate_estimate = evaluate_logged_policy(
-        rows, candidate, bootstrap_samples=bootstrap_samples, seed=seed,
+    evaluate_logged_policy(
+        rows, candidate, bootstrap_samples=None, seed=seed,
         min_contexts=min_contexts,
         min_effective_sample_size=min_effective_sample_size,
     )
-    baseline_estimate = evaluate_logged_policy(
-        rows, baseline, bootstrap_samples=bootstrap_samples, seed=seed,
+    evaluate_logged_policy(
+        rows, baseline, bootstrap_samples=None, seed=seed,
         min_contexts=min_contexts,
         min_effective_sample_size=min_effective_sample_size,
     )
