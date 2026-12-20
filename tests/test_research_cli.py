@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import random
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
