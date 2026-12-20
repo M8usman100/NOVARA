@@ -265,7 +265,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
                   '{"type":"str","value":"a"}')).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertEqual(row[0], 2)
         self.assertAlmostEqual(row[1], 0.7)
         self.assertAlmostEqual(row[2], 0.02)
@@ -382,6 +382,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(version, 5)
         self.assertIn("selection_probability", columns)
         self.assertIn("candidate_set_json", columns)
+        self.assertIn("policy_state_json", columns)
 
     def test_record_decision_persists_candidate_snapshot_and_history(self):
         engine = AdaptiveDecisionEngine(
@@ -392,6 +393,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         decision_id = self.store.record_decision(
             "ctx", decision, predicted_reward=0.6,
             selection_probability=0.7, candidate_set=candidates,
+            policy_state={"schema_version": 1, "context_trials": 0},
         )
         pending = self.store.pending_decisions()[0]
         self.assertEqual(pending["decision_id"], decision_id)
@@ -399,6 +401,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             {"action": "a", "predicted_reward": 0.6, "cost": 0.0},
             {"action": "b", "predicted_reward": 0.4, "cost": 0.0},
         ])
+        self.assertEqual(pending["policy_state"], {"schema_version": 1, "context_trials": 0})
         self.store.record_feedback(decision_id, 0.9)
         history = self.store.decision_history()
         self.assertEqual(len(history), 1)
@@ -406,6 +409,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(history[0]["reward"], 0.9)
         self.assertEqual(history[0]["selection_probability"], 0.7)
         self.assertEqual(history[0]["candidate_set"], pending["candidate_set"])
+        self.assertEqual(history[0]["policy_state"], pending["policy_state"])
         self.assertIsNotNone(history[0]["observed_at"])
 
     def test_record_decision_rejects_invalid_candidate_snapshots(self):
