@@ -30,9 +30,7 @@ class SciFactBenchmarkTests(unittest.TestCase):
             source=Path(d)/"fixture.zip"; digest=self.make_archive(source)
             target=Path(d)/"cache"/"scifact.zip"
             import benchmarks.beir_scifact as module
-            with patch.object(module,"ARCHIVE_MD5",digest), \\
-                 patch("benchmarks.beir_scifact.urllib.request.urlopen",side_effect=[URLError("timeout"),FakeDownloadResponse(source.read_bytes())]) as call, \\
-                 patch("benchmarks.beir_scifact.time.sleep"):
+            with patch.object(module,"ARCHIVE_MD5",digest), patch("benchmarks.beir_scifact.urllib.request.urlopen",side_effect=[URLError("timeout"),FakeDownloadResponse(source.read_bytes())]) as call, patch("benchmarks.beir_scifact.time.sleep"):
                 self.assertEqual(_download(target),target)
             self.assertEqual(call.call_count,2)
             self.assertEqual(target.read_bytes(),source.read_bytes())
