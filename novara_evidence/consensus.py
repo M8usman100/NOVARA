@@ -31,6 +31,8 @@ class EvidenceConsensusReport:
     target_contradict_content_clusters: int
     donor_support_content_clusters: int
     donor_contradict_content_clusters: int
+    donor_support_overlapping_target_clusters: int
+    donor_contradict_overlapping_target_clusters: int
     target_support_units: int
     target_contradict_units: int
     donor_support_units: int
@@ -41,15 +43,9 @@ class EvidenceConsensusReport:
 
 
 def _content_fingerprint(record: EvidenceRecord) -> str:
-    payload = json.dumps(
-        [
-            unicodedata.normalize("NFC", record.title),
-            unicodedata.normalize("NFC", record.text),
-        ],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
+    text = unicodedata.normalize("NFC", record.text or record.title)
+    normalized = " ".join(text.casefold().split())
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
 def _host(record: EvidenceRecord) -> str:
@@ -59,9 +55,19 @@ def _host(record: EvidenceRecord) -> str:
     return hostname.casefold().rstrip(".")
 
 
-def _effective_units(records: list[EvidenceRecord]) -> tuple[int, int, int]:
-    hosts = {_host(record) for record in records}
-    content_clusters = {_content_fingerprint(record) for record in records}
+def _effective_units(
+    records: list[EvidenceRecord],
+    excluded_fingerprints: set[str] | None = None,
+) -> tuple[int, int, int]:
+    excluded = excluded_fingerprints or set()
+    eligible_records = [
+        record for record in records
+        if _content_fingerprint(record) not in excluded
+    ]
+    hosts = {_host(record) for record in eligible_records}
+    content_clusters = {
+        _content_fingerprint(record) for record in eligible_records
+    }
     # Conservative cap: repeated articles across hosts and multiple articles
     # from one host cannot inflate the number of effective source units.
     return len(hosts), len(content_clusters), min(len(hosts), len(content_clusters))
@@ -125,8 +131,21 @@ def audit_assessment_consensus(
 
     ts_hosts, ts_clusters, ts_units = _effective_units(target_support)
     tc_hosts, tc_clusters, tc_units = _effective_units(target_contradict)
-    ds_hosts, ds_clusters, ds_units = _effective_units(donor_support)
-    dc_hosts, dc_clusters, dc_units = _effective_units(donor_contradict)
+    target_fingerprints = {
+        _content_fingerprint(record) for record in target_support + target_contradict
+    }
+    donor_support_overlap = len({
+        _content_fingerprint(record) for record in donor_support
+    } & target_fingerprints)
+    donor_contradict_overlap = len({
+        _content_fingerprint(record) for record in donor_contradict
+    } & target_fingerprints)
+    ds_hosts, ds_clusters, ds_units = _effective_units(
+        donor_support, target_fingerprints
+    )
+    dc_hosts, dc_clusters, dc_units = _effective_units(
+        donor_contradict, target_fingerprints
+    )
 
     target_status = _status(ts_units, tc_units, min_target_sources)
     donor_status = _status(ds_units, dc_units, min_target_sources)
@@ -143,6 +162,8 @@ def audit_assessment_consensus(
     concentrated = len(donor_support) > ds_units
     if concentrated:
         reasons.append("donor support is concentrated in repeated hosts or duplicate content")
+    if donor_support_overlap:
+        reasons.append("donor support repeats target-local content and is excluded from corroboration")
     if eligible:
         reasons.append("donor evidence is eligible only as secondary corroboration; target status remains unchanged")
 
@@ -164,6 +185,8 @@ def audit_assessment_consensus(
         target_contradict_content_clusters=tc_clusters,
         donor_support_content_clusters=ds_clusters,
         donor_contradict_content_clusters=dc_clusters,
+        donor_support_overlapping_target_clusters=donor_support_overlap,
+        donor_contradict_overlapping_target_clusters=donor_contradict_overlap,
         target_support_units=ts_units,
         target_contradict_units=tc_units,
         donor_support_units=ds_units,
