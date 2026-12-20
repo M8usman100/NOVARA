@@ -6,7 +6,7 @@ import json
 import sqlite3
 import sys
 import uuid
-from novara_evidence import EvidenceAssessment, SQLiteEvidenceStore, audit_assessment_consensus
+from novara_evidence import EvidenceAssessment, SQLiteEvidenceStore
 from novara_ingest import BraveLLMContextProvider, BraveSearchProvider, SearchRequest
 from novara_storage import SQLiteExperienceStore
 from .learning import SearchLearningAdapter
@@ -76,7 +76,7 @@ def _parser() -> argparse.ArgumentParser:
     feedback.add_argument("reward", type=float)
     feedback.add_argument("--learning-db", default="novara-learning.sqlite3")
 
-    off_policy = commands.add_parser("off-policy", help="Compare BM25-top and uniform baselines using logged propensities.")
+    off_policy = commands.add_parser("off-policy", help="Compare baseline or configured NOVARA policies using logged propensities.")
     off_policy.add_argument("--learning-db", default="novara-learning.sqlite3")
     off_policy.add_argument("--limit", type=int, default=10000)
     off_policy.add_argument("--max-weight", type=float)
@@ -84,6 +84,11 @@ def _parser() -> argparse.ArgumentParser:
     off_policy.add_argument("--seed", type=int, default=0)
     off_policy.add_argument("--min-contexts", type=int, default=10)
     off_policy.add_argument("--min-ess", type=float, default=20.0)
+    off_policy.add_argument(
+        "--configuration-json",
+        help="Optional JSON object with exploration, peer_weight, novelty_weight, "
+             "cost_weight, temperature and exploration_floor.",
+    )
 
     learning_report = commands.add_parser("learning-report", help="Report learned outcomes for a query/source pair.")
     learning_report.add_argument("query")
@@ -110,14 +115,6 @@ def _parser() -> argparse.ArgumentParser:
     show = commands.add_parser("show-review", help="Read a saved claim assessment.")
     show.add_argument("assessment_id")
     show.add_argument("--db", default="novara-evidence.sqlite3")
-
-    consensus = commands.add_parser(
-        "consensus", help="Audit target-local evidence and detect concentrated donor consensus."
-    )
-    consensus.add_argument("assessment_id")
-    consensus.add_argument("--target-query-id", required=True)
-    consensus.add_argument("--db", default="novara-evidence.sqlite3")
-    consensus.add_argument("--min-target-sources", type=int, default=2)
     return parser
 
 
@@ -214,15 +211,22 @@ def main(argv: list[str] | None = None) -> int:
             if not 1 <= args.limit <= 100000:
                 raise ValueError("off-policy limit must be between 1 and 100000.")
             history = SQLiteExperienceStore(args.learning_db).decision_history(limit=args.limit)
-            reports = {
-                policy: asdict(evaluate_logged_policy(
+            policies = ["bm25_top", "uniform"]
+            if args.configuration_json:
+                configuration = json.loads(args.configuration_json)
+                if not isinstance(configuration, dict):
+                    raise ValueError("--configuration-json must decode to a JSON object.")
+                policies.append(configuration)
+            reports = {}
+            for policy in policies:
+                estimate = evaluate_logged_policy(
                     history, policy, max_weight=args.max_weight,
                     bootstrap_samples=args.bootstrap_samples, seed=args.seed,
                     min_contexts=args.min_contexts,
                     min_effective_sample_size=args.min_ess,
-                ))
-                for policy in ("bm25_top", "uniform")
-            }
+                )
+                label = "configuration" if isinstance(policy, dict) else policy
+                reports[label] = asdict(estimate)
             _emit({"decision_count": len(history), "estimates": reports})
             return 0
 
@@ -265,16 +269,6 @@ def main(argv: list[str] | None = None) -> int:
             if assessment is None:
                 raise KeyError(f"Unknown assessment_id: {args.assessment_id}")
             _emit(asdict(assessment))
-            return 0
-
-        if args.command == "consensus":
-            report = audit_assessment_consensus(
-                SQLiteEvidenceStore(args.db),
-                args.assessment_id,
-                args.target_query_id,
-                min_target_sources=args.min_target_sources,
-            )
-            _emit(asdict(report))
             return 0
 
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, RuntimeError, ConnectionError, PermissionError) as exc:
