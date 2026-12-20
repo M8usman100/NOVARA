@@ -6,7 +6,7 @@ import json
 import sqlite3
 import sys
 import uuid
-from novara_evidence import EvidenceAssessment, SQLiteEvidenceStore
+from novara_evidence import EvidenceAssessment, SQLiteEvidenceStore, audit_assessment_consensus
 from novara_ingest import BraveLLMContextProvider, BraveSearchProvider, SearchRequest
 from novara_storage import SQLiteExperienceStore
 from .learning import SearchLearningAdapter
@@ -110,6 +110,14 @@ def _parser() -> argparse.ArgumentParser:
     show = commands.add_parser("show-review", help="Read a saved claim assessment.")
     show.add_argument("assessment_id")
     show.add_argument("--db", default="novara-evidence.sqlite3")
+
+    consensus = commands.add_parser(
+        "consensus", help="Audit target-local evidence and detect concentrated donor consensus."
+    )
+    consensus.add_argument("assessment_id")
+    consensus.add_argument("--target-query-id", required=True)
+    consensus.add_argument("--db", default="novara-evidence.sqlite3")
+    consensus.add_argument("--min-target-sources", type=int, default=2)
     return parser
 
 
@@ -257,6 +265,16 @@ def main(argv: list[str] | None = None) -> int:
             if assessment is None:
                 raise KeyError(f"Unknown assessment_id: {args.assessment_id}")
             _emit(asdict(assessment))
+            return 0
+
+        if args.command == "consensus":
+            report = audit_assessment_consensus(
+                SQLiteEvidenceStore(args.db),
+                args.assessment_id,
+                args.target_query_id,
+                min_target_sources=args.min_target_sources,
+            )
+            _emit(asdict(report))
             return 0
 
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, RuntimeError, ConnectionError, PermissionError) as exc:
