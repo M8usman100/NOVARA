@@ -96,6 +96,7 @@ def _download(path: Path) -> tuple[Path, dict]:
         "qrels_revision": QRELS_REVISION,
         "corpus_sha256": CORPUS_SHA256,
         "queries_sha256": QUERIES_SHA256,
+        "qrels_sha256": hashlib.sha256(qrels_bytes).hexdigest(),
         "qrels_size_bytes": QRELS_SIZE,
     }
     return path, provenance
