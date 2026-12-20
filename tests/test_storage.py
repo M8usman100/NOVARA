@@ -319,7 +319,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             ).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertEqual(stats[0], 2)
         self.assertAlmostEqual(stats[1], 0.7)
         self.assertAlmostEqual(stats[2], 0.02)
@@ -379,7 +379,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertIn("selection_probability", columns)
         self.assertIn("candidate_set_json", columns)
         self.assertIn("policy_state_json", columns)
@@ -476,7 +476,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
         finally:
             connection.close()
-        self.assertEqual(version, 5)
+        self.assertEqual(version, 6)
         self.assertIn("candidate_set_json", columns)
 
     def test_prediction_error_sum_overflow_does_not_write(self):
