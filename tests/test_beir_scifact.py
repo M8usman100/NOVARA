@@ -27,7 +27,7 @@ class SciFactBenchmarkTests(unittest.TestCase):
             path=Path(d)/"fake.zip"
             self.make_archive(path)
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
-                load_archive(path)
+                load_archive(path, expected_md5=ARCHIVE_MD5)
 
     def test_download_retries_transient_network_failure(self):
         with tempfile.TemporaryDirectory() as d:
