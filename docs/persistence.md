@@ -45,17 +45,21 @@ print(engine.report("level-1", "red"))
 - Schema version is tracked with SQLite `user_version`; databases from a newer
   unsupported version are rejected rather than silently modified.
 
-The store persists both observed feedback and pending decision records. It does
-not persist random-generator state, policy configuration, or the calling
-application's timeout, cancellation, and retry policy. It does not make the
-in-memory engine itself thread-safe.
+The store persists observed feedback and pending decision records. The optional
+`policy_state` snapshot on `record_decision()` stores versioned, caller-supplied
+state needed to replay a logged policy; it does not persist random-generator
+state or the calling application's timeout, cancellation, and retry policy.
+The in-memory engine itself is not made thread-safe.
 
 ## Delayed feedback
 
 A decision can be persisted before its reward is known. Pass the selected
 `Decision` returned by `AdaptiveDecisionEngine.choose()` to
 `record_decision()`; the returned UUID is the correlation ID to retain with the
-application's request, game round, job, or transaction.
+application's request, game round, job, or transaction. The optional
+`candidate_set` stores the full candidate snapshot, while `policy_state` stores
+versioned sufficient state for later policy replay. Both are JSON-encoded and
+never use Python object serialization.
 
 **Prediction calibration:** `Decision.predicted_reward` is the engine's
 calibrated prediction, while `Candidate.predicted_reward` is the original
@@ -93,12 +97,14 @@ be persisted alongside the external operation so it can be supplied when the
 reward arrives. Manual `append()` remains available for observations that are
 not associated with a recorded decision.
 
-Schema versions 1 and 2 are migrated transactionally to version 3 without
-discarding existing observations. The migration builds per-pair running
-aggregates in one ordered pass over the event log. Schema v3 stores `count`,
-`mean`, `m2`, prediction-error sum, and prediction count for each context/action
-pair. Each new append validates and updates these aggregates in the same
-transaction as its event-log insert, avoiding a replay of the pair's full history
-on every write. The event log remains canonical; `load_engine()` still replays
-it in ID order. If a legacy event cannot be represented without numeric overflow,
-the migration fails and rolls back rather than silently losing or corrupting data.
+Schema versions 1–5 migrate transactionally to version 6 without discarding
+existing observations or decisions. The migrations preserve existing propensity
+and candidate snapshots; the v6 migration adds a nullable `policy_state_json`
+column, so legacy decisions are not assigned fabricated policy state. Versions
+1 and 2 also build per-pair running aggregates in one ordered pass over the event
+log. These aggregates store `count`, `mean`, `m2`, prediction-error sum and
+prediction count for each context/action pair. Each new observation validates
+and updates them in the same transaction as its event-log insert, avoiding a
+replay of the pair's full history on every write. The event log remains canonical;
+`load_engine()` still replays it in ID order. If a legacy event cannot be
+represented without numeric overflow, migration fails and rolls back.
