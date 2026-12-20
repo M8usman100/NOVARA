@@ -39,6 +39,15 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual(result["stored_count"], 2)
         self.assertEqual(result["results"][0]["source_uri"], "https://example.org/a")
 
+
+    def test_search_context_requires_api_key_without_network(self):
+        errors = io.StringIO()
+        with patch.dict("os.environ", {}, clear=True), contextlib.redirect_stderr(errors):
+            code, result = self.run_cli(["search-context", "causal discovery", "--db", self.db])
+        self.assertEqual(code, 2)
+        self.assertIsNone(result)
+        self.assertIn("BRAVE_API_KEY", errors.getvalue())
+
     def test_retrieve_lists_stored_results(self):
         self.add_fixture_evidence()
         code, result = self.run_cli(["retrieve", "causal discovery", "--db", self.db])
