@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import tempfile
 import threading
@@ -284,17 +285,27 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
                     prediction_count INTEGER NOT NULL CHECK (prediction_count >= 0),
                     PRIMARY KEY (context_json, action_json)
                 );
+                PRAGMA user_version = 5;
+            """)
+            connection.execute(
+                """
                 INSERT INTO decisions
                     (decision_id, context_json, action_json, predicted_reward,
                      selection_probability, candidate_set_json, selected_at)
-                VALUES (
-                    'pending-v5', '{"type":"str","value":"ctx"}',
-                    '{"type":"str","value":"source"}', 0.4, 0.25,
-                    '[{"action_json":"{\"type\":\"str\",\"value\":\"source\"}","predicted_reward":0.4,"cost":0.0}]',
-                    1.0
-                );
-                PRAGMA user_version = 5;
-            """)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "pending-v5",
+                    json.dumps({"type": "str", "value": "ctx"}),
+                    json.dumps({"type": "str", "value": "source"}),
+                    0.4, 0.25,
+                    json.dumps([{
+                        "action_json": json.dumps({"type": "str", "value": "source"}),
+                        "predicted_reward": 0.4, "cost": 0.0,
+                    }]),
+                    1.0,
+                ),
+            )
             connection.commit()
         finally:
             connection.close()
