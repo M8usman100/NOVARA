@@ -69,6 +69,18 @@ class EvidenceConsensusTests(unittest.TestCase):
         self.assertTrue(report.donor_support_concentrated)
         self.assertFalse(report.donor_corroboration_eligible)
 
+    def test_donor_copy_of_target_content_is_not_secondary_corroboration(self):
+        target_id = self.add("target-q", "target.example", "Original title", "Same underlying report text.")
+        donor_id = self.add("donor-q", "donor.example", "Republished title", "Same underlying report text.")
+        assessment_id = self.assess([target_id, donor_id])
+        report = audit_assessment_consensus(
+            self.store, assessment_id, "target-q", min_target_sources=1,
+        )
+        self.assertEqual(report.target_status, "supports")
+        self.assertEqual(report.donor_support_overlapping_target_clusters, 1)
+        self.assertEqual(report.donor_support_units, 0)
+        self.assertFalse(report.donor_corroboration_eligible)
+
     def test_multiple_distinct_articles_from_one_host_count_as_one_unit(self):
         target_ids = [
             self.add("target-q", "single.example", "Article A", "Unique target text A."),
