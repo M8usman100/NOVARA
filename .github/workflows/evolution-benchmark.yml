@@ -1,0 +1,37 @@
+name: Safe parameter evolution experiment
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "benchmarks/evolution.py"
+      - "novara_evolution/**"
+      - ".github/workflows/evolution-benchmark.yml"
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/evolution.py"
+      - "novara_evolution/**"
+      - ".github/workflows/evolution-benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-evolution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run development selection and held-out promotion gate
+        run: python -m benchmarks.evolution --seeds 20 --horizon 500 --output evolution-results/proposal.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novara-safe-evolution-proposal
+          path: evolution-results/proposal.json
+          if-no-files-found: error
+          retention-days: 90
