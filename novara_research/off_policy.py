@@ -60,11 +60,81 @@ def _percentile(values: list[float], probability: float) -> float:
     return ordered[lower] + (ordered[upper] - ordered[lower]) * fraction
 
 
-def _target_probability(policy: str, action: str, candidates: list[dict[str, Any]]) -> float:
+def _configuration_probability(
+    action: str,
+    candidates: list[dict[str, Any]],
+    policy_state: Mapping[str, Any],
+    configuration: Mapping[str, Any],
+) -> float:
+    if policy_state.get("schema_version") != 1:
+        raise ValueError("unsupported or missing policy-state snapshot version.")
+    context_trials = policy_state.get("context_trials")
+    if isinstance(context_trials, bool) or not isinstance(context_trials, int) or context_trials < 0:
+        raise ValueError("policy-state context_trials must be a non-negative integer.")
+    stats_rows = policy_state.get("candidate_stats")
+    if not isinstance(stats_rows, list):
+        raise ValueError("policy-state candidate_stats must be a list.")
+    stats_by_action = {}
+    for row in stats_rows:
+        if not isinstance(row, Mapping) or not isinstance(row.get("action"), str):
+            raise ValueError("invalid candidate policy-state entry.")
+        if row["action"] in stats_by_action:
+            raise ValueError("duplicate action in candidate policy-state.")
+        stats_by_action[row["action"]] = row
+    if set(stats_by_action) != {item["action"] for item in candidates}:
+        raise ValueError("candidate policy-state does not match candidate snapshot.")
+
+    weights = {}
+    for candidate in candidates:
+        state = stats_by_action[candidate["action"]]
+        count = state.get("count")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise ValueError("candidate stats count must be a non-negative integer.")
+        mean = _finite_number(state.get("mean_reward"), "mean_reward")
+        bias = _finite_number(state.get("prediction_bias"), "prediction_bias")
+        peer_lift = _finite_number(state.get("peer_lift"), "peer_lift")
+        score = (
+            candidate["predicted_reward"] + bias
+            + configuration["exploration"] * math.sqrt(
+                math.log1p(context_trials) / (1 + count)
+            )
+            + configuration["peer_weight"] * peer_lift
+            + configuration["novelty_weight"] / math.sqrt(1 + count)
+            - configuration["cost_weight"] * candidate["cost"]
+        )
+        if not math.isfinite(score):
+            raise ValueError("configuration produced a non-finite candidate score.")
+        weights[candidate["action"]] = score
+
+    maximum = max(weights.values())
+    exponentials = {
+        key: math.exp((score - maximum) / configuration["temperature"])
+        for key, score in weights.items()
+    }
+    total = math.fsum(exponentials.values())
+    if not math.isfinite(total) or total <= 0.0:
+        raise ValueError("configuration produced an invalid softmax distribution.")
+    floor = configuration["exploration_floor"] / len(candidates)
+    probability = floor + (
+        1.0 - configuration["exploration_floor"]
+    ) * exponentials[action] / total
+    return probability
+
+
+def _target_probability(
+    policy: str | Mapping[str, Any],
+    action: str,
+    candidates: list[dict[str, Any]],
+    policy_state: Mapping[str, Any] | None = None,
+) -> float:
+    if isinstance(policy, Mapping):
+        if policy_state is None:
+            raise ValueError("configuration evaluation requires logged policy_state.")
+        return _configuration_probability(action, candidates, policy_state, policy)
     if policy == "uniform":
         return 1.0 / len(candidates)
     if policy != "bm25_top":
-        raise ValueError("target_policy must be 'bm25_top' or 'uniform'.")
+        raise ValueError("target_policy must be 'bm25_top', 'uniform', or a configuration.")
     best = max(candidate["predicted_reward"] for candidate in candidates)
     top_actions = [
         candidate["action"] for candidate in candidates
@@ -73,9 +143,29 @@ def _target_probability(policy: str, action: str, candidates: list[dict[str, Any
     return 1.0 / len(top_actions) if action in top_actions else 0.0
 
 
+def _validate_configuration(configuration: Mapping[str, Any]) -> dict[str, float]:
+    if not isinstance(configuration, Mapping):
+        raise TypeError("target configuration must be a mapping.")
+    required = (
+        "exploration", "peer_weight", "novelty_weight", "cost_weight",
+        "temperature", "exploration_floor",
+    )
+    result = {
+        key: _finite_number(configuration.get(key), key)
+        for key in required
+    }
+    if min(result[key] for key in required[:4]) < 0.0:
+        raise ValueError("engine weights must be non-negative.")
+    if result["temperature"] <= 0.0:
+        raise ValueError("temperature must be positive.")
+    if not 1e-12 <= result["exploration_floor"] <= 1.0:
+        raise ValueError("exploration_floor must be between 1e-12 and 1.")
+    return result
+
+
 def evaluate_logged_policy(
     history: Iterable[Mapping[str, Any]],
-    target_policy: str,
+    target_policy: str | Mapping[str, Any],
     *,
     max_weight: float | None = None,
     bootstrap_samples: int = 1000,
@@ -90,8 +180,12 @@ def evaluate_logged_policy(
     intervals resample whole query-context groups to account for repeated
     decisions under the same query.
     """
-    if target_policy not in ("bm25_top", "uniform"):
-        raise ValueError("target_policy must be 'bm25_top' or 'uniform'.")
+    configuration = (
+        _validate_configuration(target_policy)
+        if isinstance(target_policy, Mapping) else None
+    )
+    if configuration is None and target_policy not in ("bm25_top", "uniform"):
+        raise ValueError("target_policy must be 'bm25_top', 'uniform', or a configuration.")
     if max_weight is not None:
         max_weight = _finite_number(max_weight, "max_weight")
         if max_weight <= 0.0:
@@ -125,7 +219,9 @@ def evaluate_logged_policy(
             continue
         candidates = row.get("candidate_set")
         behavior_probability = row.get("selection_probability")
-        if candidates is None or behavior_probability is None:
+        policy_state = row.get("policy_state")
+        if (candidates is None or behavior_probability is None
+                or (configuration is not None and not isinstance(policy_state, Mapping))):
             skipped_incomplete += 1
             continue
         if not isinstance(candidates, list) or not 1 <= len(candidates) <= 1000:
@@ -173,7 +269,8 @@ def evaluate_logged_policy(
             raise ValueError("selected action is absent from its candidate snapshot.")
 
         target_probability = _target_probability(
-            target_policy, action, normalized_candidates
+            configuration if configuration is not None else target_policy,
+            action, normalized_candidates, policy_state,
         )
         raw_weight = target_probability / behavior_probability
         used_weight = min(raw_weight, max_weight) if max_weight is not None else raw_weight
@@ -267,7 +364,7 @@ def evaluate_logged_policy(
     comparison_passed = not reasons
 
     return OffPolicyEstimate(
-        target_policy=target_policy,
+        target_policy=("configuration" if configuration is not None else target_policy),
         total_decisions=len(rows),
         valid_decisions=valid,
         skipped_pending=skipped_pending,
