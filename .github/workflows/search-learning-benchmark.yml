@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "novara_research/learning.py"
+      - "novara.py"
       - "novara_storage.py"
       - "benchmarks/search_learning.py"
       - "tests/test_search_learning.py"
