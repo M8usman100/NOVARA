@@ -58,6 +58,10 @@ class BraveSearchProvider:
             opener = build_opener(_NoRedirect())
             with opener.open(outbound, timeout=self.timeout) as response:
                 status = getattr(response, "status", 200)
+                if status == 429:
+                    raise RuntimeError("Brave Search rate or quota limit reached (HTTP 429).")
+                if status in (401, 403):
+                    raise PermissionError(f"Brave Search authentication/authorization failed (HTTP {status}).")
                 if status != 200:
                     raise RuntimeError(f"Brave Search returned HTTP {status}.")
                 payload_bytes = response.read(self.max_response_bytes + 1)
