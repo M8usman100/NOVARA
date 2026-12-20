@@ -96,9 +96,16 @@ class SQLiteExperienceStore:
     """SQLite event log with transactional per-pair running statistics."""
 
     def __init__(self, path: str | Path, *, timeout: float = 5.0) -> None:
-        self.path = str(path)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise TypeError("timeout must be a positive finite number.")
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be a positive finite number.")
+        raw_path = str(path).strip()
+        if not raw_path or raw_path == ":memory:":
+            raise ValueError("Use a non-empty file-backed database path.")
+        database_path = Path(raw_path).expanduser()
+        database_path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = str(database_path)
         self.timeout = float(timeout)
         self._initialize()
 
