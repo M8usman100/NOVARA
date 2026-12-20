@@ -95,6 +95,8 @@ class BraveLLMContextProvider:
                     f"Brave LLM Context authentication or authorization failed (HTTP {exc.code})."
                 ) from None
             raise BraveLLMContextError(f"Brave LLM Context request failed (HTTP {exc.code}).") from None
+        except TimeoutError:
+            raise BraveLLMContextError("Brave LLM Context request timed out.") from None
         except URLError:
             raise BraveLLMContextError("Could not reach the Brave LLM Context API.") from None
         if len(body) > self.max_response_bytes:
@@ -121,8 +123,6 @@ class BraveLLMContextProvider:
             "search_lang": self.search_lang,
             "safesearch": self.safesearch,
             "context_threshold_mode": self.context_threshold_mode,
-            "enable_source_metadata": "true",
-            "include_fetch_metadata": "true",
         }
         url = _ENDPOINT + "?" + urlencode(params)
         headers = {
@@ -164,7 +164,7 @@ class BraveLLMContextProvider:
             if not isinstance(uri, str) or not isinstance(title, str) or not isinstance(snippets, list):
                 raise BraveLLMContextError("Brave LLM Context item has invalid URL, title, or snippets.")
             parsed = urlsplit(uri)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
                 raise BraveLLMContextError("Brave LLM Context returned a non-HTTP(S) source URL.")
             if any(not isinstance(snippet, str) for snippet in snippets):
                 raise BraveLLMContextError("Brave LLM Context snippets must be strings.")
