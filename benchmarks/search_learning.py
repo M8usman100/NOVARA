@@ -80,9 +80,7 @@ def run_benchmark(*, seeds: int = 20, horizon: int = 200) -> dict[str, object]:
 
         with TemporaryDirectory() as directory:
             store = SQLiteExperienceStore(Path(directory) / "learning.sqlite3")
-            learner = SearchLearningAdapter(
-                store, exploration_floor=0.15, temperature=0.2,
-            )
+            learner = SearchLearningAdapter(store)
             for u in uniforms:
                 random_uri = random_policy_rng.choice(uris)
                 random_total += float(u < _REWARD_PROBABILITIES[random_uri])
