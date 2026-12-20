@@ -136,6 +136,7 @@ def load_archive(path: str | Path, split: str = "test", *, expected_md5=_DEFAULT
         with zf.open(qrels_name) as raw:
             reader = csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8"), delimiter="\t")
             if not reader.fieldnames or not {"query-id", "corpus-id", "score"}.issubset(reader.fieldnames):
+                raise ValueError("SciFact qrels TSV has an unexpected header.")
             for row in reader:
                 qid, did, grade = str(row["query-id"]), str(row["corpus-id"]), int(row["score"])
                 if grade < 0: raise ValueError("Negative relevance grade in qrels.")
