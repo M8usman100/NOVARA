@@ -1,6 +1,6 @@
 """Reproducible BM25 evaluation on the official BEIR SciFact test split."""
 from __future__ import annotations
-import argparse, csv, hashlib, io, json, urllib.request, zipfile
+import argparse, csv, hashlib, io, json, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 from novara_search import Document, SearchIndex
 from benchmarks.ir_eval import evaluate
@@ -10,22 +10,37 @@ MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 
 def _download(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists(): return path
+    if path.exists():
+        if hashlib.md5(path.read_bytes()).hexdigest() == ARCHIVE_MD5:
+            return path
+        path.unlink()
     request = urllib.request.Request(DATASET_URL, headers={"User-Agent": "NOVARA-IR-benchmark/1.0"})
     temp = path.with_suffix(path.suffix + ".part")
-    total = 0
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response, temp.open("wb") as out:
-            while True:
-                chunk = response.read(1024 * 1024)
-                if not chunk: break
-                total += len(chunk)
-                if total > MAX_ARCHIVE_BYTES: raise ValueError("SciFact archive exceeds safety size limit.")
-                out.write(chunk)
-        temp.replace(path)
-    finally:
-        if temp.exists(): temp.unlink()
-    return path
+    for attempt in range(3):
+        total = 0
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response, temp.open("wb") as out:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk: break
+                    total += len(chunk)
+                    if total > MAX_ARCHIVE_BYTES: raise ValueError("SciFact archive exceeds safety size limit.")
+                    out.write(chunk)
+            if hashlib.md5(temp.read_bytes()).hexdigest() != ARCHIVE_MD5:
+                raise ValueError("Downloaded SciFact archive failed its pinned checksum.")
+            temp.replace(path)
+            return path
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise RuntimeError(f"SciFact download failed (HTTP {exc.code}).") from exc
+            time.sleep(2 ** attempt)
+        except urllib.error.URLError as exc:
+            if attempt == 2:
+                raise RuntimeError("SciFact download timed out or failed after 3 attempts.") from exc
+            time.sleep(2 ** attempt)
+        finally:
+            if temp.exists(): temp.unlink()
+    raise RuntimeError("SciFact download failed after 3 attempts.")
 
 def _member(zf: zipfile.ZipFile, suffix: str) -> str:
     matches = [name for name in zf.namelist() if name.endswith(suffix)]
