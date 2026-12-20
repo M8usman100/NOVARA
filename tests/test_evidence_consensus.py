@@ -49,7 +49,7 @@ class EvidenceConsensusTests(unittest.TestCase):
         )
         self.assertEqual(report.target_status, "contradicts")
         self.assertEqual(report.donor_status, "supports")
-        self.assertFalse(report.donor_transfer_eligible)
+        self.assertFalse(report.donor_corroboration_eligible)
         self.assertIn("target-local evidence contradicts", " ".join(report.reasons))
 
     def test_duplicate_syndication_does_not_count_as_independent_consensus(self):
@@ -67,7 +67,7 @@ class EvidenceConsensusTests(unittest.TestCase):
         self.assertEqual(report.donor_support_records, 4)
         self.assertEqual(report.donor_support_units, 1)
         self.assertTrue(report.donor_support_concentrated)
-        self.assertFalse(report.donor_transfer_eligible)
+        self.assertFalse(report.donor_corroboration_eligible)
 
     def test_multiple_distinct_articles_from_one_host_count_as_one_unit(self):
         target_ids = [
@@ -85,7 +85,7 @@ class EvidenceConsensusTests(unittest.TestCase):
         self.assertEqual(report.target_support_content_clusters, 2)
         self.assertEqual(report.target_support_units, 1)
         self.assertEqual(report.target_status, "insufficient")
-        self.assertFalse(report.donor_transfer_eligible)
+        self.assertFalse(report.donor_corroboration_eligible)
 
     def test_donor_only_consensus_cannot_replace_missing_target_evidence(self):
         donor_ids = [
@@ -96,7 +96,7 @@ class EvidenceConsensusTests(unittest.TestCase):
         report = audit_assessment_consensus(self.store, assessment_id, "target-q")
         self.assertEqual(report.target_status, "insufficient")
         self.assertEqual(report.donor_status, "supports")
-        self.assertFalse(report.donor_transfer_eligible)
+        self.assertFalse(report.donor_corroboration_eligible)
 
     def test_consistent_donors_are_only_secondary_corroboration(self):
         target_ids = [
@@ -110,7 +110,7 @@ class EvidenceConsensusTests(unittest.TestCase):
         assessment_id = self.assess(target_ids + donor_ids)
         report = audit_assessment_consensus(self.store, assessment_id, "target-q")
         self.assertEqual(report.target_status, "supports")
-        self.assertTrue(report.donor_transfer_eligible)
+        self.assertTrue(report.donor_corroboration_eligible)
         self.assertIn("target status remains unchanged", " ".join(report.reasons))
 
     def test_target_conflict_is_mixed_even_when_donors_agree(self):
@@ -125,7 +125,7 @@ class EvidenceConsensusTests(unittest.TestCase):
             self.store, assessment_id, "target-q", min_target_sources=1,
         )
         self.assertEqual(report.target_status, "mixed")
-        self.assertFalse(report.donor_transfer_eligible)
+        self.assertFalse(report.donor_corroboration_eligible)
 
     def test_invalid_inputs_and_unknown_assessment_are_rejected(self):
         with self.assertRaises(ValueError):
