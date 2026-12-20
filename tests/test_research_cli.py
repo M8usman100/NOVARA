@@ -40,6 +40,23 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual(result["results"][0]["source_uri"], "https://example.org/a")
 
 
+
+    def test_search_context_ingests_fixture_and_returns_query_provenance(self):
+        response = SearchResponse("q-context", "fixture-context", "2026-12-20T10:00:00Z", (
+            SearchHit("https://example.org/context", "Context paper", "Extracted causal evidence."),
+        ))
+        provider = FixtureSearchProvider("fixture-context", [response])
+        with patch("novara_research.cli.BraveLLMContextProvider", return_value=provider):
+            code, result = self.run_cli([
+                "search-context", "causal discovery", "--db", self.db,
+                "--query-id", "q-context",
+            ])
+        self.assertEqual(code, 0)
+        self.assertEqual(result["search_mode"], "llm-context")
+        self.assertEqual(result["query_id"], "q-context")
+        self.assertEqual(result["stored_count"], 1)
+        self.assertEqual(result["results"][0]["source_uri"], "https://example.org/context")
+
     def test_search_context_requires_api_key_without_network(self):
         errors = io.StringIO()
         with patch.dict("os.environ", {}, clear=True), contextlib.redirect_stderr(errors):
