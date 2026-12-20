@@ -1,0 +1,36 @@
+import hashlib, json, tempfile, unittest, zipfile
+from pathlib import Path
+from unittest.mock import patch
+from benchmarks.beir_scifact import load_archive, run
+
+class SciFactBenchmarkTests(unittest.TestCase):
+    def make_archive(self, path):
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("scifact/corpus.jsonl", json.dumps({"_id":"d1","title":"Causal","text":"Causal graph"})+"\n"+json.dumps({"_id":"d2","title":"Bayes","text":"Bayesian network"})+"\n")
+            z.writestr("scifact/queries.jsonl", json.dumps({"_id":"q1","text":"causal graph"})+"\n")
+            z.writestr("scifact/qrels/test.tsv", "query-id\tcorpus-id\tscore\nq1\td1\t1\n")
+        return hashlib.md5(path.read_bytes()).hexdigest()
+
+    def test_checksum_rejects_unpinned_archive(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"fake.zip"
+            self.make_archive(path)
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                load_archive(path)
+
+    def test_loader_and_metrics(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"fixture.zip"
+            digest=self.make_archive(path)
+            import benchmarks.beir_scifact as module
+            with patch.object(module, "ARCHIVE_MD5", digest):
+                corpus, queries, qrels, got=load_archive(path)
+                self.assertEqual((len(corpus), len(queries), got), (2, 1, digest))
+                result=run(path)
+                self.assertEqual(result["evaluated_queries"], 1)
+                self.assertEqual(result["nDCG@10"], 1.0)
+                self.assertEqual(result["MRR@10"], 1.0)
+                self.assertEqual(result["Recall@100"], 1.0)
+
+if __name__ == "__main__":
+    unittest.main()
