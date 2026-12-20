@@ -104,7 +104,7 @@ def _member(zf: zipfile.ZipFile, suffix: str) -> str:
     if len(matches) != 1: raise ValueError(f"Expected exactly one archive member ending in {suffix!r}.")
     return matches[0]
 
-def load_archive(path: str | Path, split: str = "test", *, expected_md5: str | None = ARCHIVE_MD5):
+def load_archive(path: str | Path, split: str = "test", *, expected_md5: str | None = None):
     path = Path(path)
     digest = hashlib.md5(path.read_bytes()).hexdigest()
     if expected_md5 is not None and digest != expected_md5:
@@ -141,7 +141,7 @@ def load_archive(path: str | Path, split: str = "test", *, expected_md5: str | N
     return corpus, queries, qrels, digest
 
 def run(archive: str | Path, split: str = "test", *,
-        expected_md5: str | None = ARCHIVE_MD5, source_metadata: dict | None = None) -> dict:
+        expected_md5: str | None = None, source_metadata: dict | None = None) -> dict:
     corpus, queries, qrels, digest = load_archive(archive, split, expected_md5=expected_md5)
     index = SearchIndex()
     for document in corpus: index.add_document(document)
@@ -166,7 +166,7 @@ def main():
     parser.add_argument("--output")
     args = parser.parse_args()
     if args.archive:
-        result = run(args.archive, args.split)
+        result = run(args.archive, args.split, expected_md5=ARCHIVE_MD5)
     else:
         if args.split != "test": raise ValueError("Pinned Hugging Face mirror currently provides the test qrels split.")
         archive, provenance = _download(Path(args.cache_dir) / "scifact-hf.zip")
