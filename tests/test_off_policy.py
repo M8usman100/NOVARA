@@ -46,8 +46,6 @@ class OffPolicyEvaluationTests(unittest.TestCase):
             min_contexts=2, min_effective_sample_size=1,
         )
         self.assertAlmostEqual(result.ips, 0.5)
-        self.assertFalse(result.comparison_passed)
-        self.assertTrue(any("were clipped" in reason for reason in result.eligibility_reasons))
         self.assertAlmostEqual(result.snips, 0.5)
         self.assertAlmostEqual(result.effective_sample_size, 2.0)
         self.assertEqual(result.positive_weight_decisions, 2)
@@ -62,6 +60,8 @@ class OffPolicyEvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result.max_raw_importance_weight, 2.0)
         self.assertAlmostEqual(result.max_used_importance_weight, 1.0)
         self.assertAlmostEqual(result.ips, 0.5)
+        self.assertFalse(result.comparison_passed)
+        self.assertTrue(any("were clipped" in reason for reason in result.eligibility_reasons))
 
     def test_pending_and_legacy_rows_are_skipped(self):
         history = [
