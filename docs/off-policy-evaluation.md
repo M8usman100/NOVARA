@@ -5,7 +5,7 @@ NOVARA records the selected action's exact behavior propensity and the complete 
 - `bm25_top`: select the candidate with the highest initial BM25-derived predicted relevance (ties are split uniformly).
 - `uniform`: select uniformly from the logged candidate set.
 
-The evaluator reports inverse-propensity scoring (IPS), self-normalized IPS (SNIPS), effective sample size (ESS), importance-weight clipping, and query-context-clustered bootstrap intervals. Pending decisions and legacy decisions without candidate snapshots or propensities are counted and skipped.
+The evaluator reports inverse-propensity scoring (IPS), self-normalized IPS (SNIPS), effective sample size (ESS), target-policy support rate, importance-weight clipping, valid bootstrap replicate fraction, and query-context-clustered confidence intervals. Pending decisions and legacy decisions without candidate snapshots or propensities are counted and skipped.
 
 ## Run
 
