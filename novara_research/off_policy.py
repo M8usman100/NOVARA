@@ -27,11 +27,15 @@ class OffPolicyEstimate:
     snips: float | None
     behavior_minus_snips: float | None
     effective_sample_size: float
+    positive_weight_decisions: int
+    target_support_rate: float
     max_raw_importance_weight: float
     max_used_importance_weight: float
     weight_clipped_count: int
     confidence_intervals: dict[str, tuple[float, float] | None]
     bootstrap_samples: int
+    bootstrap_valid_replicates: int
+    bootstrap_valid_fraction: float
     comparison_passed: bool
     eligibility_reasons: tuple[str, ...]
 
@@ -239,9 +243,18 @@ def evaluate_logged_policy(
                 _percentile(bootstrap_deltas, 0.975),
             )
 
+    bootstrap_valid_replicates = len(bootstrap_snips)
+    bootstrap_valid_fraction = bootstrap_valid_replicates / bootstrap_samples
+    positive_weight_decisions = sum(weight > 0.0 for weight in used_weights)
+    target_support_rate = positive_weight_decisions / valid
+
     reasons: list[str] = []
     if len(contexts) < min_contexts:
         reasons.append(f"need at least {min_contexts} unique query contexts")
+    if len(contexts) < 2:
+        reasons.append("need at least 2 unique query contexts for clustered confidence intervals")
+    if bootstrap_valid_fraction < 0.9:
+        reasons.append("fewer than 90% of bootstrap replicates had target-policy support")
     if ess < min_effective_sample_size:
         reasons.append(
             f"effective sample size {ess:.2f} is below {min_effective_sample_size:.2f}"
@@ -263,11 +276,15 @@ def evaluate_logged_policy(
         snips=snips,
         behavior_minus_snips=delta,
         effective_sample_size=ess,
+        positive_weight_decisions=positive_weight_decisions,
+        target_support_rate=target_support_rate,
         max_raw_importance_weight=max(raw_weights),
         max_used_importance_weight=max(used_weights),
         weight_clipped_count=clipped_count,
         confidence_intervals=confidence_intervals,
         bootstrap_samples=bootstrap_samples,
+        bootstrap_valid_replicates=bootstrap_valid_replicates,
+        bootstrap_valid_fraction=bootstrap_valid_fraction,
         comparison_passed=comparison_passed,
         eligibility_reasons=tuple(reasons),
     )
