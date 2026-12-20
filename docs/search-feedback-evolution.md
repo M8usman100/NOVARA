@@ -25,7 +25,7 @@ python -m novara_research.cli evolve-search \
   --seed 0
 ```
 
-The report includes the development ranking, selected configuration, paired holdout estimate, confidence interval, support/ESS diagnostics, and an eligibility decision. It is always a proposal. It does not alter the active policy, write engine defaults, or merge code.
+The command selects the most recent bounded decision window (up to `--limit`) before splitting it chronologically. The report includes the development ranking, selected configuration, paired holdout estimate, confidence interval, support/ESS diagnostics, and an eligibility decision. It is always a proposal. It does not alter the active policy, write engine defaults, or merge code.
 
 ## Limitations
 
