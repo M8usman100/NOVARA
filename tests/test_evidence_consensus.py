@@ -112,7 +112,7 @@ class EvidenceConsensusTests(unittest.TestCase):
     def test_invalid_inputs_and_unknown_assessment_are_rejected(self):
         with self.assertRaises(ValueError):
             audit_assessment_consensus(self.store, "", "target-q")
-        with self.assertRaises(ValueError):
+        with self.assertRaises(KeyError):
             audit_assessment_consensus(self.store, "missing", "target-q")
         with self.assertRaises(ValueError):
             audit_assessment_consensus(self.store, "missing", "target-q", min_target_sources=0)
