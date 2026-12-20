@@ -34,6 +34,7 @@ jobs:
       - run: python -m examples.search_research
       - run: python -m novara_research --help
       - run: python -m benchmarks.runner --seeds 3 --horizon 100 --output-dir /tmp/novara-benchmark
+      - run: python -m benchmarks.search_learning --seeds 2 --horizon 20 --output /tmp/novara-search-learning.json
       - name: Build wheel
         run: python -m pip wheel --no-deps --wheel-dir /tmp/novara-wheel .
       - name: Install wheel without runtime dependencies
