@@ -19,6 +19,7 @@ def main():
     decision = learner.choose_evidence(query, results)
     print(f"Selected: {decision.result.record.title}")
     print(f"Source: {decision.result.record.source_uri}")
+    print(f"Selection propensity: {decision.selection_probability:.4f}")
     reward = float(input("Relevance feedback (0 = irrelevant, 1 = relevant): "))
     observation_id = learner.record_feedback(decision.decision_id, reward)
     print(f"Stored feedback observation: {observation_id}")
