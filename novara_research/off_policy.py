@@ -249,6 +249,8 @@ def evaluate_logged_policy(
     target_support_rate = positive_weight_decisions / valid
 
     reasons: list[str] = []
+    if clipped_count:
+        reasons.append("importance weights were clipped; this estimate is biased")
     if len(contexts) < min_contexts:
         reasons.append(f"need at least {min_contexts} unique query contexts")
     if len(contexts) < 2:
