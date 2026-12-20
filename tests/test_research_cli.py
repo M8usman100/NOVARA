@@ -1,12 +1,13 @@
 import contextlib
 import io
 import json
+import random
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from novara_ingest import FixtureSearchProvider, SearchHit, SearchResponse
-from novara import AdaptiveDecisionEngine, Candidate
+from novara import AdaptiveDecisionEngine, AdaptivePolicy, Candidate
 from novara_storage import SQLiteExperienceStore
 from novara_research.cli import main
 
@@ -100,9 +101,11 @@ class ResearchCliTests(unittest.TestCase):
         ]
         for index in range(12):
             context = f"query-context-{index}"
-            decision = AdaptiveDecisionEngine().choose(context, candidates)
+            selected = AdaptivePolicy(AdaptiveDecisionEngine()).sample(
+                context, candidates, rng=random.Random(index),
+            )
             decision_id = store.record_decision(
-                context, decision, selection_probability=0.5,
+                context, selected.decision, selection_probability=selected.probability,
                 candidate_set=candidates,
             )
             store.record_feedback(decision_id, 1.0)
