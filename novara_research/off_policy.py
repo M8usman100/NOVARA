@@ -179,7 +179,9 @@ def evaluate_logged_policy(
     Candidate snapshots and behavior propensities are required. Legacy records
     without either field are skipped, as are pending decisions. Bootstrap
     intervals resample whole query-context groups to account for repeated
-    decisions under the same query.
+    decisions under the same query. Set bootstrap_samples=None only for internal
+    development ranking; such an estimate has no confidence interval and cannot
+    satisfy a promotion gate.
     """
     configuration = (
         _validate_configuration(target_policy)
@@ -355,9 +357,9 @@ def evaluate_logged_policy(
         reasons.append("importance weights were clipped; this estimate is biased")
     if len(contexts) < min_contexts:
         reasons.append(f"need at least {min_contexts} unique query contexts")
-    if len(contexts) < 2:
+    if bootstrap_samples and len(contexts) < 2:
         reasons.append("need at least 2 unique query contexts for clustered confidence intervals")
-    if bootstrap_valid_fraction < 0.9:
+    if bootstrap_samples and bootstrap_valid_fraction < 0.9:
         reasons.append("fewer than 90% of bootstrap replicates had target-policy support")
     if ess < min_effective_sample_size:
         reasons.append(
