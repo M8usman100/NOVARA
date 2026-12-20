@@ -1,3 +1,4 @@
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,8 +34,11 @@ class SearchLearningTests(unittest.TestCase):
         chosen = learner.choose_evidence("causal discovery", self.results)
         self.assertGreaterEqual(chosen.predicted_relevance, 0.0)
         self.assertLessEqual(chosen.predicted_relevance, 1.0)
+        self.assertGreater(chosen.selection_probability, 0.0)
+        self.assertLessEqual(chosen.selection_probability, 1.0)
         pending = self.experience_store.pending_decisions()
         self.assertEqual(len(pending), 1)
+        self.assertAlmostEqual(pending[0]["selection_probability"], chosen.selection_probability)
         self.assertTrue(str(pending[0]["context"]).startswith("search-query:"))
         self.assertNotEqual(pending[0]["context"], "causal discovery")
 
@@ -48,6 +52,19 @@ class SearchLearningTests(unittest.TestCase):
 
         recovered = SearchLearningAdapter(self.experience_store)
         self.assertEqual(recovered.report("causal discovery", chosen.result.record.source_uri)["count"], 1)
+
+
+    def test_stochastic_selection_has_nonzero_support_and_persists_propensity(self):
+        learner = SearchLearningAdapter(
+            self.experience_store, exploration_floor=0.2, temperature=0.2,
+        )
+        chosen = learner.choose_evidence(
+            "causal discovery", self.results, rng=random.Random(17),
+        )
+        self.assertGreaterEqual(chosen.selection_probability, 0.1)
+        pending = self.experience_store.pending_decisions()
+        self.assertEqual(pending[0]["selection_probability"], chosen.selection_probability)
+        self.assertEqual(pending[0]["action"], chosen.result.record.source_uri)
 
     def test_invalid_reward_does_not_consume_pending_decision(self):
         learner = SearchLearningAdapter(self.experience_store)

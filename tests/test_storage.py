@@ -65,6 +65,32 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
                 with self.assertRaises((TypeError, ValueError)):
                     self.store.record_decision("ctx", decision, predicted_reward=value)
 
+
+    def test_record_decision_persists_selection_probability(self):
+        decision = self._decision("ctx", "a")
+        decision_id = self.store.record_decision(
+            "ctx", decision, predicted_reward=0.6, selection_probability=0.25,
+        )
+        pending = self.store.pending_decisions()
+        self.assertEqual(pending[0]["decision_id"], decision_id)
+        self.assertEqual(pending[0]["selection_probability"], 0.25)
+        self.store.record_feedback(decision_id, 0.8)
+        connection = sqlite3.connect(self.path)
+        try:
+            probability = connection.execute(
+                "SELECT selection_probability FROM decisions WHERE decision_id = ?",
+                (decision_id,),
+            ).fetchone()[0]
+        finally:
+            connection.close()
+        self.assertEqual(probability, 0.25)
+
+    def test_record_decision_rejects_invalid_selection_probability(self):
+        decision = self._decision("ctx", "a")
+        for value in (0.0, -0.1, 1.1, True, float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises((TypeError, ValueError)):
+                self.store.record_decision("ctx", decision, selection_probability=value)
+
     def test_rejects_append_that_would_make_replay_overflow(self):
         self.store.append("ctx", "action", 1e308)
         with self.assertRaisesRegex(ValueError, "overflow"):
@@ -225,7 +251,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertEqual(migrated.pending_decisions(), [])
 
 
-    def test_schema_v3_keeps_running_stats_in_sync_with_event_log(self):
+    def test_schema_v4_keeps_running_stats_in_sync_with_event_log(self):
         self.store.append("ctx", "a", 0.8, predicted_reward=0.5)
         self.store.append("ctx", "a", 0.6, predicted_reward=0.7)
         connection = sqlite3.connect(self.path)
@@ -239,7 +265,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
                   '{"type":"str","value":"a"}')).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
         self.assertEqual(row[0], 2)
         self.assertAlmostEqual(row[1], 0.7)
         self.assertAlmostEqual(row[2], 0.02)
@@ -293,7 +319,7 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
             ).fetchone()
         finally:
             connection.close()
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
         self.assertEqual(stats[0], 2)
         self.assertAlmostEqual(stats[1], 0.7)
         self.assertAlmostEqual(stats[2], 0.02)
@@ -302,6 +328,59 @@ class SQLiteExperienceStoreTests(unittest.TestCase):
         self.assertAlmostEqual(
             migrated.load_engine().report("ctx", "a")["mean_reward"], 0.7
         )
+
+
+    def test_schema_v3_migration_adds_nullable_selection_probability(self):
+        legacy_path = Path(self.temp_dir.name) / "legacy-v3.sqlite3"
+        connection = sqlite3.connect(legacy_path)
+        try:
+            connection.executescript("""
+                CREATE TABLE observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    reward REAL NOT NULL, predicted_reward REAL,
+                    created_at REAL NOT NULL
+                );
+                CREATE TABLE decisions (
+                    decision_id TEXT PRIMARY KEY,
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    predicted_reward REAL NOT NULL, selected_at REAL NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (status IN ('pending', 'observed')),
+                    reward REAL, observation_id INTEGER UNIQUE,
+                    FOREIGN KEY (observation_id) REFERENCES observations(id)
+                );
+                CREATE INDEX decisions_status_selected ON decisions(status, selected_at);
+                CREATE TABLE pair_stats (
+                    context_json TEXT NOT NULL, action_json TEXT NOT NULL,
+                    count INTEGER NOT NULL CHECK (count > 0), mean REAL NOT NULL,
+                    m2 REAL NOT NULL, prediction_error_sum REAL NOT NULL,
+                    prediction_count INTEGER NOT NULL CHECK (prediction_count >= 0),
+                    PRIMARY KEY (context_json, action_json)
+                );
+                INSERT INTO decisions
+                    (decision_id, context_json, action_json, predicted_reward, selected_at)
+                VALUES ('pending-v3', '{\"type\":\"str\",\"value\":\"ctx\"}',
+                        '{\"type\":\"str\",\"value\":\"source\"}', 0.4, 1.0);
+                PRAGMA user_version = 3;
+            """)
+            connection.commit()
+        finally:
+            connection.close()
+
+        migrated = SQLiteExperienceStore(legacy_path)
+        pending = migrated.pending_decisions()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["decision_id"], "pending-v3")
+        self.assertIsNone(pending[0]["selection_probability"])
+        connection = sqlite3.connect(legacy_path)
+        try:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(decisions)")}
+        finally:
+            connection.close()
+        self.assertEqual(version, 4)
+        self.assertIn("selection_probability", columns)
 
     def test_prediction_error_sum_overflow_does_not_write(self):
         self.store.append("ctx", "a", 1e308, predicted_reward=0.0)

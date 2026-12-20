@@ -54,6 +54,10 @@ def _parser() -> argparse.ArgumentParser:
     select.add_argument("--query-id")
     select.add_argument("--source-id")
 
+    pending = commands.add_parser("pending", help="List selections awaiting relevance feedback.")
+    pending.add_argument("--learning-db", default="novara-learning.sqlite3")
+    pending.add_argument("--limit", type=int, default=50)
+
     feedback = commands.add_parser("feedback", help="Record a 0–1 relevance reward for a previous selection.")
     feedback.add_argument("decision_id")
     feedback.add_argument("reward", type=float)
@@ -136,8 +140,16 @@ def main(argv: list[str] | None = None) -> int:
                 "source_uri": chosen.result.record.source_uri,
                 "title": chosen.result.record.title,
                 "predicted_relevance": chosen.predicted_relevance,
+                "selection_probability": chosen.selection_probability,
                 "decision_score": chosen.decision.score,
             })
+            return 0
+
+        if args.command == "pending":
+            if not 1 <= args.limit <= 10000:
+                raise ValueError("limit must be between 1 and 10000.")
+            decisions = SQLiteExperienceStore(args.learning_db).pending_decisions(limit=args.limit)
+            _emit({"count": len(decisions), "decisions": decisions})
             return 0
 
         if args.command == "feedback":

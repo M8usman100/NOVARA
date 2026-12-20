@@ -11,7 +11,7 @@ from typing import Hashable
 
 from novara import AdaptiveDecisionEngine, Decision
 
-_SCHEMA_VERSION = 3
+_SCHEMA_VERSION = 4
 _SQLITE_MAX_INTEGER = 2**63 - 1
 
 
@@ -129,6 +129,10 @@ class SQLiteExperienceStore:
                 context_json TEXT NOT NULL,
                 action_json TEXT NOT NULL,
                 predicted_reward REAL NOT NULL,
+                selection_probability REAL CHECK (
+                    selection_probability IS NULL OR
+                    (selection_probability > 0 AND selection_probability <= 1)
+                ),
                 selected_at REAL NOT NULL,
                 status TEXT NOT NULL DEFAULT 'pending'
                     CHECK (status IN ('pending', 'observed')),
@@ -201,12 +205,19 @@ class SQLiteExperienceStore:
                     self._create_decisions(connection)
                     self._create_pair_stats(connection)
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-            elif version in (1, 2):
+            elif version in (1, 2, 3):
                 with connection:
                     if version == 1:
                         self._create_decisions(connection)
-                    self._create_pair_stats(connection)
-                    self._backfill_pair_stats(connection)
+                    if version in (1, 2):
+                        self._create_pair_stats(connection)
+                        self._backfill_pair_stats(connection)
+                    if version in (2, 3):
+                        connection.execute("""
+                            ALTER TABLE decisions ADD COLUMN selection_probability REAL
+                            CHECK (selection_probability IS NULL OR
+                                   (selection_probability > 0 AND selection_probability <= 1))
+                        """)
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
             tables = {row[0] for row in connection.execute(
@@ -227,7 +238,7 @@ class SQLiteExperienceStore:
                     "predicted_reward", "created_at"}.issubset(observation_columns):
                 raise RuntimeError("Database observations table has an incompatible schema.")
             if not {"decision_id", "context_json", "action_json", "predicted_reward",
-                    "selected_at", "status", "reward", "observation_id"}.issubset(decision_columns):
+                    "selection_probability", "selected_at", "status", "reward", "observation_id"}.issubset(decision_columns):
                 raise RuntimeError("Database decisions table has an incompatible schema.")
             if not {"context_json", "action_json", "count", "mean", "m2",
                     "prediction_error_sum", "prediction_count"}.issubset(stats_columns):
@@ -308,23 +319,32 @@ class SQLiteExperienceStore:
         decision: Decision,
         *,
         predicted_reward: float | None = None,
+        selection_probability: float | None = None,
     ) -> str:
-        """Persist a selection, preferably with its original uncalibrated prediction."""
+        """Persist a selection, its original prediction, and optional exact propensity."""
         if not isinstance(decision, Decision):
             raise TypeError("decision must be a NOVARA Decision.")
         context_json = _encode_key(context, "context")
         action_json = _encode_key(decision.action, "action")
         prediction = decision.predicted_reward if predicted_reward is None else predicted_reward
         prediction = AdaptiveDecisionEngine._number(prediction, "predicted_reward")
+        if selection_probability is not None:
+            selection_probability = AdaptiveDecisionEngine._number(
+                selection_probability, "selection_probability"
+            )
+            if not 0.0 < selection_probability <= 1.0:
+                raise ValueError("selection_probability must be greater than 0 and at most 1.")
         decision_id = str(uuid.uuid4())
         connection = self._connect()
         try:
             with connection:
                 connection.execute("""
                     INSERT INTO decisions
-                        (decision_id, context_json, action_json, predicted_reward, selected_at)
-                    VALUES (?, ?, ?, ?, ?)
-                """, (decision_id, context_json, action_json, prediction, time.time()))
+                        (decision_id, context_json, action_json, predicted_reward,
+                         selection_probability, selected_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (decision_id, context_json, action_json, prediction,
+                      selection_probability, time.time()))
         finally:
             connection.close()
         return decision_id
@@ -376,7 +396,8 @@ class SQLiteExperienceStore:
         connection = self._connect()
         try:
             rows = connection.execute("""
-                SELECT decision_id, context_json, action_json, predicted_reward, selected_at
+                SELECT decision_id, context_json, action_json, predicted_reward,
+                       selection_probability, selected_at
                 FROM decisions WHERE status = 'pending'
                 ORDER BY selected_at, decision_id LIMIT ?
             """, (limit,)).fetchall()
@@ -387,8 +408,9 @@ class SQLiteExperienceStore:
             "context": _decode_key(context_json),
             "action": _decode_key(action_json),
             "predicted_reward": predicted_reward,
+            "selection_probability": selection_probability,
             "selected_at": selected_at,
-        } for decision_id, context_json, action_json, predicted_reward, selected_at in rows]
+        } for decision_id, context_json, action_json, predicted_reward, selection_probability, selected_at in rows]
 
     def count(self) -> int:
         connection = self._connect()
