@@ -289,34 +289,46 @@ class SQLiteEvidenceStore:
             connection.close()
 
     def add_record(self, record: EvidenceRecord) -> str:
-        if not isinstance(record, EvidenceRecord):
-            raise TypeError("record must be an EvidenceRecord.")
-        item = record.normalized()
-        digest = _content_hash(item.title, item.text)
+        """Append one record atomically."""
+        return self.add_records((record,))[0]
+
+    def add_records(self, records: Iterable[EvidenceRecord]) -> list[str]:
+        """Append a batch in one transaction; invalid batches leave no partial rows."""
+        try:
+            items = list(records)
+        except TypeError as exc:
+            raise TypeError("records must be an iterable of EvidenceRecord objects.") from exc
+        if not items:
+            return []
+        normalized = []
+        for record in items:
+            if not isinstance(record, EvidenceRecord):
+                raise TypeError("every item must be an EvidenceRecord.")
+            item = record.normalized()
+            normalized.append((
+                item.evidence_id, item.query_id, item.parent_query_id,
+                item.source_id, item.source_type, item.source_uri,
+                item.retrieved_at, item.published_at, _content_hash(item.title, item.text),
+                item.title, item.text, item.language, item.raw_reference,
+                item.license, item.usage_policy, item.parser_version,
+                item.normalizer_version,
+            ))
         connection = self._connect()
         try:
             with connection:
-                connection.execute("""
+                connection.executemany("""
                     INSERT INTO evidence_records (
                         evidence_id, query_id, parent_query_id, source_id, source_type,
                         source_uri, retrieved_at, published_at, content_hash, title,
                         text, language, raw_reference, license, usage_policy,
                         parser_version, normalizer_version
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    item.evidence_id, item.query_id, item.parent_query_id,
-                    item.source_id, item.source_type, item.source_uri,
-                    item.retrieved_at, item.published_at, digest, item.title,
-                    item.text, item.language, item.raw_reference, item.license,
-                    item.usage_policy, item.parser_version, item.normalizer_version,
-                ))
+                """, normalized)
         except sqlite3.IntegrityError as exc:
-            raise ValueError(
-                f"Evidence record could not be appended: {exc}"
-            ) from exc
+            raise ValueError(f"Evidence batch could not be appended: {exc}") from exc
         finally:
             connection.close()
-        return item.evidence_id
+        return [row[0] for row in normalized]
 
     def get_record(self, evidence_id: str) -> EvidenceRecord | None:
         connection = self._connect()
