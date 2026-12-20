@@ -95,6 +95,8 @@ class SearchLearningAdapter:
                 by_uri[uri] = result
         if not by_uri:
             raise ValueError("at least one search result is required.")
+        if len(by_uri) > 1000:
+            raise ValueError("at most 1000 unique source URLs can be selected in one decision.")
 
         max_score = max(result.score for result in by_uri.values())
         predictions = {
