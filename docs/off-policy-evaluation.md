@@ -20,7 +20,7 @@ A comparison passes only when there are at least 10 unique query contexts, ESS i
 - Logged propensities are exact and refer to the candidate set stored with that decision.
 - Reward is an immediate, consistently defined 0–1 relevance label.
 - The target policy is evaluated on the logged context distribution; actions do not change future contexts.
-- IPS/SNIPS can have high variance. Inspect ESS and maximum importance weight; clipping reduces variance but introduces bias.
+- IPS/SNIPS can have high variance. Inspect ESS and maximum importance weight; clipping reduces variance but introduces bias; any clipped estimate is therefore blocked from passing the comparison gate.
 - Bootstrap resampling is clustered by pseudonymous query context. Few distinct queries cannot support a reliable confidence interval.
 - The evaluator compares static BM25-top and uniform baselines. It does not estimate long-term causal effects, source truth, or a new NOVARA parameter configuration.
 - No parameter or code change is adopted automatically.
