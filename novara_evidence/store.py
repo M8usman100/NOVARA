@@ -340,6 +340,36 @@ class SQLiteEvidenceStore:
             normalizer_version=row[15],
         )
 
+    def list_records(self, *, query_id: str | None = None, source_id: str | None = None, limit: int = 1000, offset: int = 0) -> list[EvidenceRecord]:
+        """List immutable records in stable order for retrieval/indexing."""
+        if query_id is not None: query_id = _required_text(query_id, "query_id")
+        if source_id is not None: source_id = _required_text(source_id, "source_id")
+        if isinstance(limit, bool) or not isinstance(limit, int): raise TypeError("limit must be an integer.")
+        if not 1 <= limit <= 10000: raise ValueError("limit must be between 1 and 10000.")
+        if isinstance(offset, bool) or not isinstance(offset, int): raise TypeError("offset must be an integer.")
+        if offset < 0: raise ValueError("offset must be non-negative.")
+        clauses, params = [], []
+        if query_id is not None: clauses.append("query_id = ?"); params.append(query_id)
+        if source_id is not None: clauses.append("source_id = ?"); params.append(source_id)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        connection = self._connect()
+        try:
+            rows = connection.execute(f"""
+                SELECT evidence_id, query_id, parent_query_id, source_id, source_type,
+                       source_uri, retrieved_at, published_at, title, text, language,
+                       raw_reference, license, usage_policy, parser_version, normalizer_version
+                FROM evidence_records{where}
+                ORDER BY retrieved_at, evidence_id LIMIT ? OFFSET ?
+            """, (*params, limit, offset)).fetchall()
+        finally: connection.close()
+        return [EvidenceRecord(
+            evidence_id=row[0], query_id=row[1], parent_query_id=row[2], source_id=row[3],
+            source_type=row[4], source_uri=row[5], retrieved_at=row[6], published_at=row[7],
+            title=row[8], text=row[9], language=row[10], raw_reference=row[11],
+            license=row[12], usage_policy=row[13], parser_version=row[14],
+            normalizer_version=row[15],
+        ) for row in rows]
+
     def find_duplicates(self, evidence_id: str) -> list[str]:
         connection = self._connect()
         try:
