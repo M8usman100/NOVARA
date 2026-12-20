@@ -8,6 +8,7 @@ from novara_evidence import SQLiteEvidenceStore
 from novara_ingest import FixtureSearchProvider, SearchHit, SearchRequest, SearchResponse
 from novara_research import EvidenceResearchWorkspace, SearchLearningAdapter
 from novara_storage import SQLiteExperienceStore
+from novara_research.off_policy import evaluate_logged_policy
 
 
 class SearchLearningTests(unittest.TestCase):
@@ -62,6 +63,18 @@ class SearchLearningTests(unittest.TestCase):
             {item["action"] for item in history[0]["policy_state"]["candidate_stats"]},
             {item["action"] for item in history[0]["candidate_set"]},
         )
+        policy_state = history[0]["policy_state"]
+        behavior_configuration = {
+            **policy_state["engine"],
+            **policy_state["policy"],
+        }
+        replay = evaluate_logged_policy(
+            history, behavior_configuration, bootstrap_samples=100,
+            min_contexts=1, min_effective_sample_size=0,
+        )
+        self.assertEqual(replay.valid_decisions, 1)
+        self.assertAlmostEqual(replay.ips, 1.0)
+        self.assertAlmostEqual(replay.snips, 1.0)
 
         recovered = SearchLearningAdapter(self.experience_store)
         self.assertEqual(recovered.report("causal discovery", chosen.result.record.source_uri)["count"], 1)
