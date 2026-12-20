@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 import tempfile
 import unittest
 from pathlib import Path
@@ -73,6 +74,22 @@ class SearchLearningTests(unittest.TestCase):
         self.assertEqual(pending[0]["selection_probability"], chosen.selection_probability)
         self.assertEqual(pending[0]["action"], chosen.result.record.source_uri)
         self.assertEqual(len(pending[0]["candidate_set"]), 2)
+
+
+    def test_candidate_snapshot_limit_is_enforced_before_persisting(self):
+        learner = SearchLearningAdapter(self.experience_store)
+        many_results = [
+            type(self.results[0])(
+                replace(result.record, source_uri=f"https://source-{index}.example/paper"),
+                result.score,
+                result.term_scores,
+            )
+            for index in range(1001)
+            for result in self.results[:1]
+        ]
+        with self.assertRaisesRegex(ValueError, "at most 1000 unique source URLs"):
+            learner.choose_evidence("causal discovery", many_results)
+        self.assertEqual(self.experience_store.pending_decisions(), [])
 
     def test_invalid_reward_does_not_consume_pending_decision(self):
         learner = SearchLearningAdapter(self.experience_store)
