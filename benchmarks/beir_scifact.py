@@ -11,7 +11,7 @@ MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
 def _download(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        if hashlib.md5(path.read_bytes()).hexdigest() == ARCHIVE_MD5:
+        if path.stat().st_size <= MAX_ARCHIVE_BYTES and hashlib.md5(path.read_bytes()).hexdigest() == ARCHIVE_MD5:
             return path
         path.unlink()
     request = urllib.request.Request(DATASET_URL, headers={"User-Agent": "NOVARA-IR-benchmark/1.0"})
