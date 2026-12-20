@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from math import log2
 from pathlib import Path
 from typing import Mapping
 
@@ -95,12 +96,12 @@ def evaluate(
             0.0,
         )
         dcg = sum(
-            (2 ** judgments.get(doc_id, 0) - 1) / __import__("math").log2(rank + 1)
+            (2 ** judgments.get(doc_id, 0) - 1) / log2(rank + 1)
             for rank, doc_id in enumerate(ranked, 1)
         )
         ideal = sorted(judgments.values(), reverse=True)[:k]
         idcg = sum(
-            (2 ** grade - 1) / __import__("math").log2(rank + 1)
+            (2 ** grade - 1) / log2(rank + 1)
             for rank, grade in enumerate(ideal, 1)
         )
         evaluated.append({
