@@ -231,9 +231,10 @@ class SQLiteExperienceStore:
                         connection.execute(
                             "ALTER TABLE decisions ADD COLUMN candidate_set_json TEXT"
                         )
-                    connection.execute(
-                        "ALTER TABLE decisions ADD COLUMN policy_state_json TEXT"
-                    )
+                    if version != 1:
+                        connection.execute(
+                            "ALTER TABLE decisions ADD COLUMN policy_state_json TEXT"
+                        )
                     connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
             tables = {row[0] for row in connection.execute(
