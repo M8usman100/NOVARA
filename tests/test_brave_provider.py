@@ -34,7 +34,7 @@ class BraveLLMContextProviderTests(unittest.TestCase):
         self.assertEqual(response.query_id, "query-1")
         self.assertEqual(response.provider_id, "brave-llm-context")
         self.assertEqual(len(response.hits), 2)
-        self.assertEqual(response.hits[0].text, "First snippet.\\n\\nSecond snippet.")
+        self.assertEqual(response.hits[0].text, "First snippet.\n\nSecond snippet.")
         self.assertEqual(response.hits[0].raw_reference, "brave-llm-context:0")
         self.assertIn("no content license", response.hits[0].usage_policy)
         self.assertIsNone(response.hits[0].language)
