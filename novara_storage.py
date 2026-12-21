@@ -514,26 +514,36 @@ class SQLiteExperienceStore:
               selection_probability, candidate_set_json, policy_state_json, selected_at in rows]
 
     def decision_history(
-        self, *, limit: int = 10_000, offset: int = 0
+        self, *, limit: int = 10_000, offset: int = 0,
+        newest_first: bool = False,
     ) -> list[dict[str, object]]:
-        """Return decisions with outcomes, propensities and candidate snapshots."""
+        """Return decisions with outcomes, propensities and candidate snapshots.
+
+        Set newest_first to select the most recent bounded window. Returned rows
+        remain in chronological order within that window.
+        """
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100_000:
             raise ValueError("limit must be between 1 and 100000.")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("offset must be a non-negative integer.")
+        if not isinstance(newest_first, bool):
+            raise TypeError("newest_first must be a boolean.")
+        order = "DESC" if newest_first else "ASC"
         connection = self._connect()
         try:
-            rows = connection.execute("""
+            rows = connection.execute(f"""
                 SELECT d.decision_id, d.context_json, d.action_json, d.predicted_reward,
                        d.selection_probability, d.candidate_set_json, d.policy_state_json, d.selected_at,
                        d.status, d.reward, o.created_at
                 FROM decisions AS d
                 LEFT JOIN observations AS o ON o.id = d.observation_id
-                ORDER BY d.selected_at, d.decision_id
+                ORDER BY d.selected_at {order}, d.decision_id {order}
                 LIMIT ? OFFSET ?
             """, (limit, offset)).fetchall()
         finally:
             connection.close()
+        if newest_first:
+            rows.reverse()
         return [{
             "decision_id": decision_id,
             "context": _decode_key(context_json),

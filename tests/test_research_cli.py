@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import random
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -163,6 +164,66 @@ class ResearchCliTests(unittest.TestCase):
         ])
         self.assertEqual(code, 0)
         self.assertEqual(configured["estimates"]["configuration"]["valid_decisions"], 12)
+
+    def test_evolve_search_cli_emits_non_adopting_holdout_proposal(self):
+        store = SQLiteExperienceStore(self.learning_db)
+        candidates = [
+            Candidate("https://a.example/item", 0.5, 0.0),
+            Candidate("https://b.example/item", 0.9, 5.0),
+        ]
+        behavior = AdaptivePolicy(
+            AdaptiveDecisionEngine(
+                exploration=0.0, peer_weight=0.0,
+                novelty_weight=0.0, cost_weight=0.0,
+            ),
+            exploration_floor=1.0,
+        )
+        for index in range(80):
+            context = f"query-{index}"
+            selected = behavior.sample(
+                context, candidates, rng=random.Random(index),
+            )
+            policy_state = {
+                "schema_version": 1,
+                "context_trials": 0,
+                "candidate_stats": [
+                    {"action": candidate.action, "count": 0,
+                     "mean_reward": 0.0, "prediction_bias": 0.0,
+                     "peer_lift": 0.0}
+                    for candidate in candidates
+                ],
+            }
+            decision_id = store.record_decision(
+                context, selected.decision,
+                selection_probability=selected.probability,
+                candidate_set=candidates, policy_state=policy_state,
+            )
+            store.record_feedback(
+                decision_id,
+                1.0 if selected.action == "https://a.example/item" else 0.0,
+            )
+        connection = sqlite3.connect(self.learning_db)
+        try:
+            for index, row in enumerate(store.decision_history(), start=1):
+                connection.execute(
+                    "UPDATE decisions SET selected_at = ? WHERE decision_id = ?",
+                    (float(index), row["decision_id"]),
+                )
+            connection.commit()
+        finally:
+            connection.close()
+
+        code, result = self.run_cli([
+            "evolve-search", "--learning-db", self.learning_db,
+            "--limit", "100", "--min-contexts", "10", "--min-ess", "5",
+            "--bootstrap-samples", "100", "--seed", "7",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(result["experiment"], "novara-search-feedback-policy-evolution-v1")
+        self.assertEqual(result["development_contexts"], 56)
+        self.assertEqual(result["holdout_contexts"], 24)
+        self.assertFalse(result["automatic_adoption"])
+        self.assertTrue(result["requires_human_approval"])
 
     def test_consensus_cli_reports_target_and_donor_evidence_separately(self):
         store = SQLiteEvidenceStore(self.db)

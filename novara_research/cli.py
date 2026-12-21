@@ -9,6 +9,7 @@ import uuid
 from novara_evidence import EvidenceAssessment, SQLiteEvidenceStore, audit_assessment_consensus
 from novara_ingest import BraveLLMContextProvider, BraveSearchProvider, SearchRequest
 from novara_storage import SQLiteExperienceStore
+from .evolution import run_search_policy_evolution
 from .learning import SearchLearningAdapter
 from .off_policy import evaluate_logged_policy
 from .retrieval import EvidenceRetriever
@@ -89,6 +90,18 @@ def _parser() -> argparse.ArgumentParser:
         help="Optional JSON object with exploration, peer_weight, novelty_weight, "
              "cost_weight, temperature and exploration_floor.",
     )
+
+    evolve_search = commands.add_parser(
+        "evolve-search",
+        help="Select a search policy on development feedback and test once on a chronological holdout.",
+    )
+    evolve_search.add_argument("--learning-db", default="novara-learning.sqlite3")
+    evolve_search.add_argument("--limit", type=int, default=100000)
+    evolve_search.add_argument("--development-fraction", type=float, default=0.7)
+    evolve_search.add_argument("--min-contexts", type=int, default=10)
+    evolve_search.add_argument("--min-ess", type=float, default=20.0)
+    evolve_search.add_argument("--bootstrap-samples", type=int, default=1000)
+    evolve_search.add_argument("--seed", type=int, default=0)
 
     learning_report = commands.add_parser("learning-report", help="Report learned outcomes for a query/source pair.")
     learning_report.add_argument("query")
@@ -236,6 +249,23 @@ def main(argv: list[str] | None = None) -> int:
                 label = "configuration" if isinstance(policy, dict) else policy
                 reports[label] = asdict(estimate)
             _emit({"decision_count": len(history), "estimates": reports})
+            return 0
+
+        if args.command == "evolve-search":
+            if not 1 <= args.limit <= 100000:
+                raise ValueError("evolve-search limit must be between 1 and 100000.")
+            history = SQLiteExperienceStore(args.learning_db).decision_history(
+                limit=args.limit, newest_first=True,
+            )
+            report = run_search_policy_evolution(
+                history,
+                development_fraction=args.development_fraction,
+                min_contexts_per_split=args.min_contexts,
+                min_effective_sample_size=args.min_ess,
+                bootstrap_samples=args.bootstrap_samples,
+                seed=args.seed,
+            )
+            _emit(report)
             return 0
 
         if args.command == "learning-report":

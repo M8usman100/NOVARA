@@ -14,7 +14,7 @@ The architecture is now partially implemented in the main NOVARA repository:
 | C — search adapters | Brave Web Search and Brave LLM Context adapters with server-side keys, bounded responses, timeout and redirect rejection; fixture replay | Implemented; live credentialed smoke test pending |
 | D — retrieval/review | EvidenceRetriever, end-to-end research workspace, explicit supporting/contradicting claim review, target-first consensus audit | Implemented; consensus audit is heuristic and review-driven |
 | E — learning/evaluation | Persistent feedback-driven evidence selector; propensity, candidate set and versioned sufficient policy-state snapshots; IPS/SNIPS evaluation of static baselines and configured NOVARA policies | Partially implemented; real-feedback holdout and calibration remain |
-| F — controlled evolution | Configuration-only proposal/experiment path with holdout gates; rejected proposals do not alter baseline | Partially implemented; not yet driven by real search-feedback data |
+| F — controlled evolution | Bounded search-policy configuration proposals selected on development feedback and evaluated once on a disjoint chronological holdout; no automatic adoption | Implemented as a proposal path; real-feedback evidence and independent replication pending |
 | G — pilot | No target application, provider account/credentialed run, or agreed real-world reward function yet | Not ready |
 
 The CLI supports live search, BM25 retrieval, adaptive source selection, delayed relevance feedback, learning reports, evidence listing and explicit claim review. Search snippets remain untrusted; there is no page crawler, automatic factual verification, runtime source-code modification, or automatic merge.
@@ -22,7 +22,7 @@ The CLI supports live search, BM25 retrieval, adaptive source selection, delayed
 Important remaining gaps:
 - Both Brave adapters have mocked CI coverage but have not yet completed a live API smoke test using a user-controlled `BRAVE_SEARCH_API_KEY`.
 - The feedback learner samples with a non-zero support floor and persists exact selection propensities, candidate snapshots and sufficient per-decision policy state for replaying configured NOVARA weights. The IPS/SNIPS evaluator includes context-clustered bootstrap intervals and support/ESS eligibility gates. A real-feedback holdout, calibration analysis and controlled candidate-configuration experiment are still required before using these estimates for evolution.
-- Parameter evolution has been evaluated on synthetic bandit scenarios, not on a real search-feedback holdout set.
+- The new search-feedback evolution runner is gated by logged propensities, query-disjoint chronological holdout, paired context bootstrap, support and ESS. Its code path is tested with synthetic fixtures; no real search-feedback database has yet demonstrated an eligible proposal.
 - A real-world pilot requires a named target application, explicit reward definition, data permissions, rate/cost limits and rollback criteria.
 
 ## 1. Objective and non-goals
