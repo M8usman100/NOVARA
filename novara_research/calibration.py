@@ -1,4 +1,4 @@
-"""Calibration diagnostics for predicted search relevance against explicit feedback."""
+"""Reliability diagnostics for query-normalized BM25 scores against explicit feedback."""
 from __future__ import annotations
 
 import math
@@ -14,11 +14,12 @@ def evaluate_relevance_calibration(
     bootstrap_samples: int = 1000,
     seed: int = 0,
 ) -> dict[str, Any]:
-    """Audit stored relevance predictions against observed 0-1 feedback.
+    """Audit stored normalized BM25 scores against observed 0-1 feedback.
 
-    Predictions are the pre-selection relevance estimates stored with each
-    decision. This is a descriptive calibration audit, not a causal policy
-    evaluation. Bootstrap resampling is clustered by query context.
+    The stored score is normalized against the maximum score in each query;
+    it is not a calibrated probability. This is descriptive score/reward
+    reliability analysis, not a causal policy evaluation. Bootstrap resampling
+    is clustered by query context.
     """
     if isinstance(bins, bool) or not isinstance(bins, int) or not 2 <= bins <= 100:
         raise ValueError("bins must be an integer between 2 and 100.")
@@ -112,7 +113,7 @@ def evaluate_relevance_calibration(
         "unique_contexts": len(contexts),
         "skipped_pending": skipped_pending,
         "skipped_incomplete": skipped_incomplete,
-        "mean_prediction": math.fsum(p for p, _ in valid_rows) / len(valid_rows),
+        "mean_normalized_score": math.fsum(p for p, _ in valid_rows) / len(valid_rows),
         "observed_relevance_rate": math.fsum(r for _, r in valid_rows) / len(valid_rows),
         "brier_score": brier(valid_rows),
         "brier_score_context_bootstrap_95ci": interval,
@@ -121,8 +122,9 @@ def evaluate_relevance_calibration(
         "expected_calibration_error": ece_sum,
         "maximum_calibration_error": mce,
         "reliability_bins": reliability,
+        "score_semantics": "query-normalized BM25 score; not a calibrated probability",
         "interpretation": (
-            "Descriptive calibration against explicit feedback only; "
-            "not a causal estimate or proof that feedback labels are ground truth."
+            "Descriptive score/reward reliability against explicit feedback only; "
+            "not a causal estimate, calibrated probability, or proof that labels are ground truth."
         ),
     }
