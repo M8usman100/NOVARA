@@ -103,6 +103,16 @@ def _parser() -> argparse.ArgumentParser:
     evolve_search.add_argument("--bootstrap-samples", type=int, default=1000)
     evolve_search.add_argument("--seed", type=int, default=0)
 
+    calibration = commands.add_parser(
+        "calibration-report",
+        help="Audit predicted relevance against observed feedback with query-clustered uncertainty.",
+    )
+    calibration.add_argument("--learning-db", default="novara-learning.sqlite3")
+    calibration.add_argument("--limit", type=int, default=100000)
+    calibration.add_argument("--bins", type=int, default=10)
+    calibration.add_argument("--bootstrap-samples", type=int, default=1000)
+    calibration.add_argument("--seed", type=int, default=0)
+
     learning_report = commands.add_parser("learning-report", help="Report learned outcomes for a query/source pair.")
     learning_report.add_argument("query")
     learning_report.add_argument("source_uri")
@@ -266,6 +276,19 @@ def main(argv: list[str] | None = None) -> int:
                 seed=args.seed,
             )
             _emit(report)
+            return 0
+
+        if args.command == "calibration-report":
+            if not 1 <= args.limit <= 100000:
+                raise ValueError("calibration-report limit must be between 1 and 100000.")
+            history = SQLiteExperienceStore(args.learning_db).decision_history(
+                limit=args.limit, newest_first=True,
+            )
+            from .calibration import evaluate_relevance_calibration
+            _emit(evaluate_relevance_calibration(
+                history, bins=args.bins,
+                bootstrap_samples=args.bootstrap_samples, seed=args.seed,
+            ))
             return 0
 
         if args.command == "learning-report":
