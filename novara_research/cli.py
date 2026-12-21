@@ -105,7 +105,7 @@ def _parser() -> argparse.ArgumentParser:
 
     calibration = commands.add_parser(
         "calibration-report",
-        help="Audit predicted relevance against observed feedback with query-clustered uncertainty.",
+        help="Audit normalized BM25 score/reward reliability against observed feedback.",
     )
     calibration.add_argument("--learning-db", default="novara-learning.sqlite3")
     calibration.add_argument("--limit", type=int, default=100000)
