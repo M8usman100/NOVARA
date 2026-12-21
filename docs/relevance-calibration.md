@@ -1,6 +1,6 @@
 # Relevance calibration audit
 
-NOVARA stores the pre-selection relevance prediction and the later explicit 0–1 feedback for each completed decision. The calibration audit compares those values without treating feedback as verified truth.
+NOVARA stores the pre-selection relevance score and the later explicit 0–1 feedback for each completed decision. The stored score is BM25 normalized against the maximum score within that query; it is not a calibrated probability. This report measures score/reward reliability and does not claim probabilistic calibration or verified truth.
 
 Run:
 
@@ -16,7 +16,7 @@ python -m novara_research.cli calibration-report \
 The command selects the newest bounded decision window, then reports:
 
 - Brier score and mean absolute error between predicted relevance and explicit feedback.
-- Mean prediction versus observed feedback rate.
+- Mean normalized BM25 score versus observed feedback rate.
 - Fixed-width reliability bins, expected calibration error (ECE), and maximum calibration error.
 - A 95% percentile interval for the Brier score using query-context-clustered bootstrap resampling.
 
@@ -24,9 +24,9 @@ Predictions and rewards must both be finite values in [0, 1]. Pending and incomp
 
 Interpretation limits:
 
-- This is a descriptive audit of feedback labels, not a causal policy evaluation.
+- This is a descriptive audit of normalized BM25 scores against feedback labels, not a causal policy evaluation or probability calibration.
 - Explicit relevance feedback may be noisy, inconsistent, or biased by who supplied it.
-- A low Brier score does not establish factual accuracy, source independence, or downstream task success.
+- The normalized BM25 score is relative to the other candidates for the same query. A low Brier score does not establish factual accuracy, source independence, or downstream task success.
 - ECE depends on the selected bin count and sample size; always inspect per-bin counts and gaps.
 - Do not compare reports with different feedback rubrics or label populations as if they were the same benchmark.
 
