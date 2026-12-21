@@ -165,6 +165,29 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(configured["estimates"]["configuration"]["valid_decisions"], 12)
 
+    def test_calibration_report_cli_uses_observed_relevance_feedback(self):
+        store = SQLiteExperienceStore(self.learning_db)
+        for index, (prediction, reward) in enumerate(((0.2, 0.0), (0.8, 1.0))):
+            decision = Candidate(f"https://source-{index}.example/item", prediction)
+            engine = AdaptiveDecisionEngine(
+                exploration=0.0, peer_weight=0.0,
+                novelty_weight=0.0, cost_weight=0.0,
+            )
+            selected = engine.choose(f"query-{index}", [decision])
+            decision_id = store.record_decision(
+                f"query-{index}", selected, predicted_reward=prediction,
+            )
+            store.record_feedback(decision_id, reward)
+        code, report = self.run_cli([
+            "calibration-report", "--learning-db", self.learning_db,
+            "--bins", "5", "--bootstrap-samples", "100",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(report["experiment"], "novara-relevance-calibration-v1")
+        self.assertEqual(report["valid_decisions"], 2)
+        self.assertAlmostEqual(report["brier_score"], 0.04)
+        self.assertEqual(report["unique_contexts"], 2)
+
     def test_evolve_search_cli_emits_non_adopting_holdout_proposal(self):
         store = SQLiteExperienceStore(self.learning_db)
         candidates = [
