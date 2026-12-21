@@ -21,7 +21,7 @@ class RelevanceCalibrationTests(unittest.TestCase):
         self.assertEqual(result["skipped_incomplete"], 1)
         self.assertAlmostEqual(result["brier_score"], 0.0825)
         self.assertAlmostEqual(result["mean_absolute_error"], 0.225)
-        self.assertAlmostEqual(result["mean_prediction"], 0.625)
+        self.assertAlmostEqual(result["mean_normalized_score"], 0.625)
         self.assertAlmostEqual(result["observed_relevance_rate"], 0.5)
         self.assertEqual(result["bootstrap_valid_replicates"], 100)
         self.assertIsNotNone(result["brier_score_context_bootstrap_95ci"])
